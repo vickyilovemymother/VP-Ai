@@ -1,6 +1,4 @@
-import { GoogleGenAI, Type, GenerateContentResponse } from "@google/genai";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+import { postToGeminiApi } from "./geminiService";
 
 export interface VideoPromptParams {
   mode: 'fashion' | 'normal';
@@ -22,47 +20,8 @@ export interface ImageAnalysis {
 }
 
 export const analyzeImageForVideo = async (base64Image: string): Promise<ImageAnalysis> => {
-  const model = "gemini-3-flash-preview";
-  
-  const prompt = `Analyze this image for a cinematic video photoshoot. 
-  Extract the following details in JSON format:
-  - category (e.g., Dress, Suit, Accessory, Person, Object)
-  - fabric (if applicable, e.g., Silk, Denim, Leather)
-  - color (primary colors and palette)
-  - texture (e.g., Smooth, Rough, Glossy)
-  - lighting (e.g., Soft studio, Dramatic, Natural)
-  - pose (subject's posture or arrangement)
-  - background (description of the setting)
-  - subject (main focus of the image)`;
-
-  const response = await ai.models.generateContent({
-    model,
-    contents: {
-      parts: [
-        { inlineData: { data: base64Image.split(',')[1], mimeType: "image/png" } },
-        { text: prompt }
-      ]
-    },
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          category: { type: Type.STRING },
-          fabric: { type: Type.STRING },
-          color: { type: Type.STRING },
-          texture: { type: Type.STRING },
-          lighting: { type: Type.STRING },
-          pose: { type: Type.STRING },
-          background: { type: Type.STRING },
-          subject: { type: Type.STRING }
-        },
-        required: ["category", "fabric", "color", "texture", "lighting", "pose", "background", "subject"]
-      }
-    }
-  });
-
-  return JSON.parse(response.text || '{}');
+  const data = await postToGeminiApi<{ analysis: ImageAnalysis }>('analyze-video-image', { base64Image });
+  return data.analysis;
 };
 
 export const generateVideoPrompt = (analysis: ImageAnalysis, params: VideoPromptParams): string => {

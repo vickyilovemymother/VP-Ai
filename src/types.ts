@@ -11,11 +11,19 @@ export interface Garment {
 
 export interface UserProfile {
   uid: string;
-  displayName: string;
-  email: string;
-  savedTryOns: string[];
-  createdAt: string;
+  displayName?: string | null;
+  email?: string | null;
+  phoneNumber?: string | null;
+  photoURL?: string | null;
+  provider?: string;
+  savedTryOns?: string[];
+  createdAt?: any;
+  updatedAt?: any;
+  lastLogin?: any;
+  lastLoginAt?: any;
   role?: 'admin' | 'user';
+  plan?: 'free' | 'pro' | 'enterprise';
+  status?: 'active' | 'blocked';
 }
 
 export interface TryOnJob {

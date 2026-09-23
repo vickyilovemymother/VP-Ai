@@ -1,6 +1,4 @@
-import { GoogleGenAI, Type } from "@google/genai";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+import { postToGeminiApi } from "./geminiService";
 
 export interface MultiViewImages {
   front: string;
@@ -31,43 +29,13 @@ export interface ReconstructionResult {
 }
 
 export const classifyImages = async (images: string[]): Promise<Partial<MultiViewImages>> => {
-  const model = "gemini-3-flash-preview";
-  
-  const prompt = `You are an AI Vision Engineer. I have a set of images for 3D reconstruction. 
-  Identify which image corresponds to which view: front, back, sideLeft, sideRight.
-  Return a JSON mapping index to view name.
-  Example: { "0": "front", "1": "back" }`;
-
-  const parts = [
-    { text: prompt },
-    ...images.map((img, i) => ({
-      inlineData: { data: img.split(',')[1], mimeType: "image/png" }
-    }))
-  ];
-
-  const response = await ai.models.generateContent({
-    model,
-    contents: { parts },
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        additionalProperties: { type: Type.STRING }
-      }
-    }
-  });
-
-  const mapping = JSON.parse(response.text || '{}');
-  const result: Partial<MultiViewImages> = {};
-  
-  Object.entries(mapping).forEach(([index, view]) => {
-    const idx = parseInt(index);
-    if (images[idx] && ['front', 'back', 'sideLeft', 'sideRight'].includes(view as string)) {
-      result[view as keyof MultiViewImages] = images[idx];
-    }
-  });
-
-  return result;
+  try {
+    const data = await postToGeminiApi<{ mapping: Partial<MultiViewImages> }>('classify-images', { images });
+    return data.mapping || {};
+  } catch (err) {
+    console.error("Failed to classify images:", err);
+    return {};
+  }
 };
 
 export const preprocessImage = async (base64: string): Promise<string> => {
@@ -79,55 +47,13 @@ export const preprocessImage = async (base64: string): Promise<string> => {
 };
 
 export const analyzeMultiView = async (images: MultiViewImages): Promise<any> => {
-  const model = "gemini-3-flash-preview";
-  
-  const prompt = `You are a Senior AI 3D Reconstruction Engineer. 
-  Analyze these multi-view images of a garment/object for 3D reconstruction.
-  
-  Identify:
-  1. Silhouette consistency across views.
-  2. Key feature points for alignment.
-  3. Fabric/Material properties for PBR texture generation.
-  4. Geometric complexity (folds, seams, structure).
-  
-  Return a JSON analysis for the reconstruction engine.`;
-
-  const parts = [
-    { text: prompt },
-    { inlineData: { data: images.front.split(',')[1], mimeType: "image/png" } },
-    { inlineData: { data: images.back.split(',')[1], mimeType: "image/png" } }
-  ];
-
-  if (images.sideLeft) parts.push({ inlineData: { data: images.sideLeft.split(',')[1], mimeType: "image/png" } });
-  if (images.sideRight) parts.push({ inlineData: { data: images.sideRight.split(',')[1], mimeType: "image/png" } });
-
-  const response = await ai.models.generateContent({
-    model,
-    contents: { parts },
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          category: { type: Type.STRING, description: "Detected category (e.g., Shorts, T-shirt, Dress)" },
-          description: { type: Type.STRING, description: "Brief description of the item detected" },
-          consistencyScore: { type: Type.NUMBER },
-          materialProperties: {
-            type: Type.OBJECT,
-            properties: {
-              roughness: { type: Type.NUMBER },
-              metallic: { type: Type.NUMBER },
-              normalIntensity: { type: Type.NUMBER }
-            }
-          },
-          reconstructionHints: { type: Type.ARRAY, items: { type: Type.STRING } }
-        },
-        required: ["category", "description", "consistencyScore"]
-      }
-    }
-  });
-
-  return JSON.parse(response.text || '{}');
+  try {
+    const data = await postToGeminiApi<{ analysis: any }>('analyze-multiview', { images });
+    return data.analysis || {};
+  } catch (err) {
+    console.error("Failed to analyze multi-view images:", err);
+    return {};
+  }
 };
 
 export const performReconstruction = async (

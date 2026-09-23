@@ -35,7 +35,8 @@ import {
   Smartphone,
   Monitor,
   CheckSquare,
-  Square
+  Square,
+  Info
 } from 'lucide-react';
 import { auth, db, googleProvider, appleProvider } from './firebase';
 import { 
@@ -127,12 +128,25 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
+
+async function testFirestoreConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.warn("Please check your Firebase configuration (client offline).");
+    }
+  }
+}
+testFirestoreConnection();
 // --------------------------------
 import { generateModelImage, generatePose, generatePhotoshoot, generateDesignerPhotoshoot, enhanceImage, setGenerationMode, getGenerationMode } from './services/geminiService';
 import { SetupGuide } from './components/SetupGuide';
 import { PricingModal } from './components/PricingModal';
 import { DesignerPanel } from './components/DesignerPanel';
 import { VirtualTryOn } from './components/VirtualTryOn';
+import { useAuth } from './context/AuthContext';
+import { AuthModal } from './components/AuthModal';
 
 declare global {
   interface Window {
@@ -564,424 +578,109 @@ const COUNTRY_CODES = [
   { code: '+65', country: 'Singapore' },
   { code: '+86', country: 'China' },
   { code: '+966', country: 'Saudi Arabia' },
+  { code: '+55', country: 'Brazil' },
+  { code: '+52', country: 'Mexico' },
+  { code: '+34', country: 'Spain' },
+  { code: '+39', country: 'Italy' },
+  { code: '+31', country: 'Netherlands' },
+  { code: '+62', country: 'Indonesia' },
+  { code: '+60', country: 'Malaysia' },
+  { code: '+63', country: 'Philippines' },
+  { code: '+92', country: 'Pakistan' },
+  { code: '+880', country: 'Bangladesh' },
+  { code: '+234', country: 'Nigeria' },
+  { code: '+27', country: 'South Africa' },
+  { code: '+82', country: 'South Korea' }
 ];
+
+const normalizeToE164 = (rawInput: string, defaultCode: string): { fullPhone: string | null; error?: string } => {
+  let cleaned = rawInput.trim();
+  if (!cleaned) {
+    return { fullPhone: null, error: 'Please enter your mobile phone number.' };
+  }
+
+  // Handle international '00' prefix
+  if (cleaned.startsWith('00')) {
+    cleaned = '+' + cleaned.slice(2);
+  }
+
+  let full: string;
+  if (cleaned.startsWith('+')) {
+    const digits = cleaned.slice(1).replace(/\D/g, '');
+    full = `+${digits}`;
+  } else {
+    let digits = cleaned.replace(/\D/g, '');
+    // Strip leading trunk zero (e.g. 09876543210 -> 9876543210)
+    if (digits.startsWith('0')) {
+      digits = digits.replace(/^0+/, '');
+    }
+    const prefix = defaultCode.startsWith('+') ? defaultCode : `+${defaultCode}`;
+    full = `${prefix}${digits}`;
+  }
+
+  // E.164 specification: + followed by 7 to 15 digits
+  const e164Regex = /^\+[1-9]\d{6,14}$/;
+  if (!e164Regex.test(full)) {
+    return {
+      fullPhone: null,
+      error: `Invalid phone format (${full}). Please enter a valid number with country code (between 7 and 15 digits).`
+    };
+  }
+
+  return { fullPhone: full };
+};
 
 const parseAuthError = (err: any): string => {
   const code = err?.code || '';
   const msg = err?.message || String(err);
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
 
   if (code === 'auth/invalid-phone-number') {
-    return 'Invalid phone number format. Please ensure you include your country code (e.g., +1 415 555 2671).';
+    return 'Invalid phone number format. Please ensure you include your country code in E.164 format (e.g., +1 415 555 2671 or +91 98765 43210).';
   }
   if (code === 'auth/missing-phone-number') {
-    return 'Please enter a valid phone number.';
+    return 'Please enter a valid mobile phone number.';
   }
   if (code === 'auth/invalid-verification-code') {
     return 'The 6-digit OTP code you entered is incorrect. Please check your SMS and try again.';
   }
   if (code === 'auth/code-expired') {
-    return 'The OTP code has expired. Please click "Resend OTP" to receive a new code.';
+    return 'The OTP verification code has expired. Please click "Resend OTP" to request a fresh code.';
+  }
+  if (code === 'auth/quota-exceeded') {
+    return 'SMS quota exceeded for this Firebase project. To test, use test phone numbers in Firebase Console > Authentication > Sign-in method > Phone numbers for testing, or upgrade to Blaze plan.';
   }
   if (code === 'auth/too-many-requests') {
-    return 'Too many OTP requests from this device. Please wait a few minutes before trying again.';
+    return 'Too many SMS/OTP requests from this device or network. Please wait a few minutes before trying again.';
   }
   if (code === 'auth/captcha-check-failed') {
-    return 'reCAPTCHA verification failed. Please try sending OTP again.';
+    return 'reCAPTCHA verification failed or was cancelled. Please try sending the verification code again.';
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Phone Authentication is not enabled in your Firebase Console (Authentication > Sign-in method > Phone).';
+    return 'Phone Authentication is not enabled in Firebase Console. Go to Firebase Console > Authentication > Sign-in method > Phone, and toggle Enable.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'This domain (vp-ai.vickylive.com) is not listed in Firebase Console > Authentication > Settings > Authorized domains.';
+    return `Domain not authorized: "${currentHost}" is not listed in Firebase Console > Authentication > Settings > Authorized domains. Please add "${currentHost}" to authorized domains.`;
+  }
+  if (code === 'auth/invalid-app-credential') {
+    return 'SMS app credential verification failed. Please verify that reCAPTCHA is not blocked and your domain is authorized in Firebase.';
+  }
+  if (code === 'auth/billing-not-enabled') {
+    return 'Phone Authentication requires billing to be enabled in Firebase / Google Cloud for real SMS delivery. You can also configure test numbers in Firebase Console.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error: Could not reach Firebase Authentication. Please check your internet connection.';
+  }
+  if (code === 'auth/session-expired') {
+    return 'Verification session has expired. Please request a new verification code.';
   }
   return msg || 'An authentication error occurred. Please try again.';
 };
 
-const LoginScreen = ({ onLogin }: { onLogin: (p: 'google' | 'apple' | 'email' | 'phone', data?: any) => void }) => {
-  const [mode, setMode] = useState<'social' | 'email' | 'phone'>('social');
-  const [isSignUp, setIsSignUp] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  
-  // Phone Auth State
-  const [countryCode, setCountryCode] = useState('+1');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [formattedPhone, setFormattedPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [resendTimer, setResendTimer] = useState(0);
-
-  // Timer effect for OTP resend cooldown
-  useEffect(() => {
-    let interval: any = null;
-    if (resendTimer > 0) {
-      interval = setInterval(() => {
-        setResendTimer((prev) => prev - 1);
-      }, 1000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [resendTimer]);
-
-  const initRecaptchaVerifier = () => {
-    if ((window as any).recaptchaVerifier) {
-      try {
-        (window as any).recaptchaVerifier.clear();
-      } catch (e) {
-        console.warn("Error clearing existing RecaptchaVerifier:", e);
-      }
-      (window as any).recaptchaVerifier = null;
-    }
-
-    const container = document.getElementById('recaptcha-container');
-    if (!container) {
-      throw new Error("reCAPTCHA container element missing in DOM");
-    }
-
-    const verifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-      size: 'invisible',
-      callback: () => {
-        // Captcha solved successfully
-      },
-      'expired-callback': () => {
-        console.warn("reCAPTCHA check expired");
-        setErrorMsg("reCAPTCHA expired. Please try sending OTP again.");
-      }
-    });
-
-    (window as any).recaptchaVerifier = verifier;
-    return verifier;
-  };
-
-  const getE164PhoneNumber = (): string | null => {
-    let cleaned = phoneInput.trim().replace(/[\s\-\(\)]/g, '');
-    if (!cleaned) return null;
-
-    if (cleaned.startsWith('+')) {
-      return cleaned;
-    }
-
-    cleaned = cleaned.replace(/^0+/, '');
-    return `${countryCode}${cleaned}`;
-  };
-
-  const handleSendOtp = async (isResend = false) => {
-    setErrorMsg(null);
-    setSuccessMsg(null);
-
-    const fullPhone = getE164PhoneNumber();
-    if (!fullPhone) {
-      setErrorMsg("Please enter a valid mobile phone number.");
-      return;
-    }
-
-    // Validate E.164 regex format (+ followed by 7 to 15 digits)
-    const e164Regex = /^\+[1-9]\d{6,14}$/;
-    if (!e164Regex.test(fullPhone)) {
-      setErrorMsg(`Invalid phone number format (${fullPhone}). Include your country code and digits.`);
-      return;
-    }
-
-    setAuthLoading(true);
-    try {
-      const appVerifier = initRecaptchaVerifier();
-      if (!appVerifier) {
-        throw new Error("Unable to initialize reCAPTCHA verifier.");
-      }
-
-      const confirmation = await signInWithPhoneNumber(auth, fullPhone, appVerifier);
-      setConfirmationResult(confirmation);
-      setFormattedPhone(fullPhone);
-      setResendTimer(60); // 60s cooldown
-      setSuccessMsg(isResend ? `OTP resent to ${fullPhone}!` : `OTP sent successfully to ${fullPhone}!`);
-    } catch (err: any) {
-      console.error("OTP send error:", err);
-      setErrorMsg(parseAuthError(err));
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    setErrorMsg(null);
-    setSuccessMsg(null);
-
-    const cleanedOtp = otp.trim();
-    if (!cleanedOtp || cleanedOtp.length < 6) {
-      setErrorMsg("Please enter the complete 6-digit OTP code.");
-      return;
-    }
-
-    if (!confirmationResult) {
-      setErrorMsg("Session expired. Please request a new OTP.");
-      return;
-    }
-
-    setAuthLoading(true);
-    try {
-      const result = await confirmationResult.confirm(cleanedOtp);
-      if (result.user) {
-        setSuccessMsg("Phone verification successful!");
-        onLogin('phone', { user: result.user });
-      }
-    } catch (err: any) {
-      console.error("OTP verification error:", err);
-      setErrorMsg(parseAuthError(err));
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  const handleResetPhoneState = () => {
-    setConfirmationResult(null);
-    setOtp('');
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    setResendTimer(0);
-  };
-
+const LoginScreen = ({ onLogin }: { onLogin?: (p: 'google' | 'apple' | 'email' | 'phone', data?: any) => void }) => {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-brand-accent/5 rounded-full blur-[120px] pointer-events-none" />
-      
-      <div className="text-center space-y-8 max-w-2xl relative z-10">
-        <motion.div
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-        >
-          <Logo className="w-32 h-32 mx-auto mb-12 drop-shadow-[0_0_30px_rgba(0,242,255,0.3)]" />
-        </motion.div>
-        
-        <h2 className="text-7xl font-display font-bold text-white tracking-tight">
-          Welcome to <span className="text-multi-color">VP-Ai</span>
-        </h2>
-        <p className="text-xl text-white/40 leading-relaxed max-w-lg mx-auto">
-          Unlock the future of virtual photoshoots. Sign in to manage your projects and generate ultra-realistic AI models.
-        </p>
-      </div>
-
-      <div className="w-full max-w-md mt-16 relative z-10 space-y-6">
-        {mode === 'social' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <button 
-              onClick={() => onLogin('google')}
-              className="bg-white/5 border border-white/10 p-6 rounded-3xl flex items-center justify-center gap-4 hover:bg-white/10 hover:border-white/20 transition-all group"
-            >
-              <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" className="w-6 h-6">
-                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
-                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                </svg>
-              </div>
-              <span className="font-bold text-lg text-white">Gmail Login</span>
-            </button>
-
-            <button 
-              onClick={() => onLogin('apple')}
-              className="bg-white/5 border border-white/10 p-6 rounded-3xl flex items-center justify-center gap-4 hover:bg-white/10 hover:border-white/20 transition-all group"
-            >
-              <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" className="w-6 h-6" fill="black">
-                  <path d="M17.05 20.28c-.96.95-2.04 1.72-3.24 1.72-1.16 0-1.54-.71-2.94-.71-1.41 0-1.84.71-2.94.71-1.16 0-2.31-.83-3.27-1.72-1.96-1.95-3.46-5.52-3.46-8.62 0-4.85 3.03-7.41 5.91-7.41 1.54 0 2.84.96 3.78.96.93 0 2.41-1.15 4.21-1.15 1.8 0 4.1.91 5.48 2.85-3.41 1.99-2.86 6.36.57 7.78-1.3 2.94-3.14 5.2-4.34 6.38zM12.03 5.07c-.02-2.13 1.76-3.95 3.86-4.07.21 2.29-1.98 4.34-3.86 4.07z"/>
-                </svg>
-              </div>
-              <span className="font-bold text-lg text-white">Apple ID</span>
-            </button>
-          </div>
-        ) : mode === 'email' ? (
-          <div className="ai-card p-8 space-y-6">
-            <h3 className="text-2xl font-bold text-white text-center">{isSignUp ? 'Create Account' : 'Sign In'}</h3>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="col-header">Email Address</label>
-                <input 
-                  type="email" 
-                  value={email} 
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-white outline-none focus:border-brand-accent/50"
-                  placeholder="name@example.com"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="col-header">Password</label>
-                <input 
-                  type="password" 
-                  value={password} 
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-white outline-none focus:border-brand-accent/50"
-                  placeholder="••••••••"
-                />
-              </div>
-              <Button 
-                onClick={() => onLogin('email', { email, password, isSignUp })}
-                className="w-full h-12"
-                disabled={authLoading}
-              >
-                {authLoading ? <Loader2 className="animate-spin" /> : (isSignUp ? 'Sign Up' : 'Sign In')}
-              </Button>
-              <button 
-                onClick={() => setIsSignUp(!isSignUp)}
-                className="w-full text-xs text-white/40 hover:text-white transition-colors"
-              >
-                {isSignUp ? 'Already have an account? Sign In' : 'Need an account? Sign Up'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="ai-card p-8 space-y-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-2xl font-bold text-white flex items-center gap-2">
-                <Smartphone className="text-brand-accent" size={24} /> Mobile OTP Login
-              </h3>
-            </div>
-
-            {/* Always mounted container for reCAPTCHA widget */}
-            <div id="recaptcha-container"></div>
-
-            {errorMsg && (
-              <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-xs flex items-start justify-between gap-2">
-                <span>{errorMsg}</span>
-                <button onClick={() => setErrorMsg(null)} className="text-red-400/60 hover:text-red-400">
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-
-            {successMsg && (
-              <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400 text-xs flex items-start justify-between gap-2">
-                <span>{successMsg}</span>
-                <button onClick={() => setSuccessMsg(null)} className="text-emerald-400/60 hover:text-emerald-400">
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-
-            <div className="space-y-4">
-              {!confirmationResult ? (
-                <>
-                  <div className="space-y-2">
-                    <label className="col-header">Mobile Phone Number</label>
-                    <div className="flex gap-2">
-                      <select 
-                        value={countryCode}
-                        onChange={(e) => setCountryCode(e.target.value)}
-                        className="bg-white/5 border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-brand-accent/50 appearance-none cursor-pointer"
-                      >
-                        {COUNTRY_CODES.map((item) => (
-                          <option key={item.code} value={item.code} className="bg-zinc-900 text-white">
-                            {item.code} ({item.country})
-                          </option>
-                        ))}
-                      </select>
-                      <input 
-                        type="tel" 
-                        value={phoneInput} 
-                        onChange={(e) => setPhoneInput(e.target.value)}
-                        className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-white outline-none focus:border-brand-accent/50 placeholder:text-white/20"
-                        placeholder="9876543210 or +1 415 555 2671"
-                      />
-                    </div>
-                    <p className="text-[11px] text-white/40 italic">
-                      Format: E.164 format with country code (e.g., +1 415 555 2671 or select code above).
-                    </p>
-                  </div>
-
-                  <Button 
-                    onClick={() => handleSendOtp(false)}
-                    className="w-full h-12 gap-2"
-                    disabled={authLoading || !phoneInput.trim()}
-                  >
-                    {authLoading ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
-                    Send Verification Code
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <div className="p-4 bg-white/5 border border-white/10 rounded-xl flex items-center justify-between text-xs">
-                    <div>
-                      <span className="text-white/40 block text-[10px] uppercase font-bold tracking-widest">Verification Sent To</span>
-                      <span className="text-brand-accent font-bold font-mono text-sm">{formattedPhone}</span>
-                    </div>
-                    <button 
-                      onClick={handleResetPhoneState}
-                      className="text-xs text-white/50 hover:text-white underline transition-colors"
-                    >
-                      Change Number
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="col-header">Enter 6-Digit OTP</label>
-                    <input 
-                      type="text" 
-                      value={otp} 
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-white outline-none focus:border-brand-accent/50 text-center tracking-[0.8em] font-mono text-xl font-bold"
-                      placeholder="000000"
-                      maxLength={6}
-                    />
-                  </div>
-
-                  <Button 
-                    onClick={handleVerifyOtp}
-                    className="w-full h-12 gap-2"
-                    disabled={authLoading || otp.length < 6}
-                  >
-                    {authLoading ? <Loader2 className="animate-spin" size={18} /> : <Shield size={18} />}
-                    Verify & Sign In
-                  </Button>
-
-                  <div className="flex items-center justify-between pt-2">
-                    <button 
-                      onClick={() => handleSendOtp(true)}
-                      disabled={authLoading || resendTimer > 0}
-                      className="text-xs text-brand-accent hover:underline disabled:opacity-40 disabled:no-underline transition-colors"
-                    >
-                      {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
-                    </button>
-
-                    <button 
-                      onClick={handleResetPhoneState}
-                      className="text-xs text-white/40 hover:text-white transition-colors"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center justify-center gap-4">
-          <button 
-            onClick={() => { setMode('social'); setErrorMsg(null); setSuccessMsg(null); }}
-            className={`px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all ${mode === 'social' ? 'bg-brand-accent text-black' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
-          >
-            Social
-          </button>
-          <button 
-            onClick={() => { setMode('email'); setErrorMsg(null); setSuccessMsg(null); }}
-            className={`px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all ${mode === 'email' ? 'bg-brand-accent text-black' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
-          >
-            Email
-          </button>
-          <button 
-            onClick={() => { setMode('phone'); setErrorMsg(null); setSuccessMsg(null); }}
-            className={`px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all ${mode === 'phone' ? 'bg-brand-accent text-black' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
-          >
-            Mobile
-          </button>
-        </div>
-      </div>
-
+    <div className="w-full max-w-lg mx-auto py-6">
+      <AuthModal isOpen={true} inline={true} />
     </div>
   );
 };
@@ -1121,9 +820,8 @@ export default function App() {
   
   const [stage, setStage] = useState<'landing' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5' | 'how-to-use' | 'privacy' | 'api-access' | 'admin' | 'setup-guide'>('landing');
   const [showPricingModal, setShowPricingModal] = useState(false);
-  const [user, setUser] = useState<FirebaseUser | null>(null);
-  const [userProfile, setUserProfile] = useState<any>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const { user, userProfile, setUserProfile, loading: authLoading, signOut } = useAuth();
   const [hasKey, setHasKey] = useState(false);
 
   // Stage 2 State
@@ -1343,77 +1041,7 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      setUser(fbUser);
-      if (fbUser) {
-        try {
-          // Sync user profile
-          const userRef = doc(db, 'users', fbUser.uid);
-          const userSnap = await getDoc(userRef);
-          
-          if (!userSnap.exists()) {
-            const newProfile = {
-              uid: fbUser.uid,
-              email: fbUser.email,
-              displayName: fbUser.displayName,
-              photoURL: fbUser.photoURL,
-              role: (fbUser.email === 'vicky.vignesh1020@gmail.com' || fbUser.email === 'vigneshwaranp@avataar.ai') ? 'admin' : 'user',
-              plan: 'free',
-              status: 'active',
-              lastLogin: serverTimestamp(),
-              createdAt: serverTimestamp()
-            };
-            await setDoc(userRef, newProfile);
-            setUserProfile(newProfile);
-          } else {
-            const profile = userSnap.data();
-            // Force admin role for super admin if not already set
-            if ((fbUser.email === 'vicky.vignesh1020@gmail.com' || fbUser.email === 'vigneshwaranp@avataar.ai') && profile.role !== 'admin') {
-              await updateDoc(userRef, { role: 'admin' });
-              profile.role = 'admin';
-            }
-            setUserProfile(profile);
-            // Update last login
-            await updateDoc(userRef, { lastLogin: serverTimestamp() });
-          }
-        } catch (profileErr) {
-          console.warn("User profile sync deferred:", profileErr);
-        }
-      } else {
-        setUserProfile(null);
-      }
-      setAuthLoading(false);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  const handleLogin = async (provider: 'google' | 'apple' | 'email' | 'phone', data?: any) => {
-    try {
-      setLoading(true);
-      let result;
-      if (provider === 'google') {
-        result = await signInWithPopup(auth, googleProvider);
-      } else if (provider === 'apple') {
-        result = await signInWithPopup(auth, appleProvider);
-      } else if (provider === 'email') {
-        if (data.isSignUp) {
-          result = await createUserWithEmailAndPassword(auth, data.email, data.password);
-        } else {
-          result = await signInWithEmailAndPassword(auth, data.email, data.password);
-        }
-      } else if (provider === 'phone') {
-        // Phone auth is handled separately via ConfirmationResult
-        return;
-      }
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleLogout = () => signOut(auth);
+  const handleLogout = () => signOut();
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -1492,22 +1120,30 @@ export default function App() {
   }, [user]);
 
   const [showAPISettings, setShowAPISettings] = useState(false);
-  const [localProxyUrl, setLocalProxyUrl] = useState(import.meta.env.VITE_LOCAL_PROXY_URL || '');
-  const [localProxyKey, setLocalProxyKey] = useState(import.meta.env.VITE_LOCAL_PROXY_KEY || '');
+  const [localProxyUrl, setLocalProxyUrl] = useState(
+    () => localStorage.getItem('VPAI_LOCAL_PROXY_URL') || import.meta.env.VITE_LOCAL_PROXY_URL || 'https://refinance-hunt-kit-lucas.trycloudflare.com'
+  );
+  const [localProxyKey, setLocalProxyKey] = useState(
+    () => localStorage.getItem('VPAI_LOCAL_PROXY_KEY') || import.meta.env.VITE_LOCAL_PROXY_KEY || ''
+  );
+  const [proxyTestStatus, setProxyTestStatus] = useState<{ loading: boolean; success?: boolean; message?: string } | null>(null);
 
   const saveAPISettings = () => {
-    // In a real app, we'd save to localStorage or a backend
-    // For this demo, we'll just update the session state
-    // Note: This won't persist across refreshes unless we use localStorage
-    localStorage.setItem('VPAI_LOCAL_PROXY_URL', localProxyUrl);
-    localStorage.setItem('VPAI_LOCAL_PROXY_KEY', localProxyKey);
-    window.location.reload(); // Reload to apply new env vars
+    localStorage.setItem('VPAI_LOCAL_PROXY_URL', localProxyUrl.trim());
+    localStorage.setItem('VPAI_LOCAL_PROXY_KEY', localProxyKey.trim());
+    window.location.reload(); // Reload to apply new settings
   };
 
   useEffect(() => {
     const savedUrl = localStorage.getItem('VPAI_LOCAL_PROXY_URL');
     const savedKey = localStorage.getItem('VPAI_LOCAL_PROXY_KEY');
-    if (savedUrl) setLocalProxyUrl(savedUrl);
+    if (savedUrl) {
+      setLocalProxyUrl(savedUrl);
+    } else if (import.meta.env.VITE_LOCAL_PROXY_URL) {
+      setLocalProxyUrl(import.meta.env.VITE_LOCAL_PROXY_URL);
+    } else {
+      setLocalProxyUrl('https://refinance-hunt-kit-lucas.trycloudflare.com');
+    }
     if (savedKey) setLocalProxyKey(savedKey);
   }, []);
 
@@ -2175,9 +1811,12 @@ export default function App() {
                         <input 
                           type="text"
                           value={localProxyUrl}
-                          onChange={(e) => setLocalProxyUrl(e.target.value)}
-                          placeholder="https://your-tunnel.trycloudflare.com"
-                          className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-brand-accent outline-none transition-all"
+                          onChange={(e) => {
+                            setLocalProxyUrl(e.target.value);
+                            setProxyTestStatus(null);
+                          }}
+                          placeholder="https://refinance-hunt-kit-lucas.trycloudflare.com"
+                          className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-brand-accent outline-none transition-all font-mono text-xs"
                         />
                         {localProxyUrl && !localProxyUrl.startsWith('https') && window.location.protocol === 'https:' && (
                           <p className="text-[10px] text-amber-400 mt-2 flex items-center gap-1">
@@ -2191,21 +1830,26 @@ export default function App() {
                         <input 
                           type="password"
                           value={localProxyKey}
-                          onChange={(e) => setLocalProxyKey(e.target.value)}
-                          placeholder="Enter your proxy secret key"
-                          className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-brand-accent outline-none transition-all"
+                          onChange={(e) => {
+                            setLocalProxyKey(e.target.value);
+                            setProxyTestStatus(null);
+                          }}
+                          placeholder="Enter your proxy secret key (optional)"
+                          className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-brand-accent outline-none transition-all font-mono text-xs"
                         />
                       </div>
                     </div>
 
-                    <div className="pt-2">
+                    <div className="pt-2 space-y-3">
                       <Button 
                         variant="outline" 
                         size="sm" 
-                        className="w-full text-[10px] h-8 border-white/5 hover:bg-white/5"
+                        disabled={proxyTestStatus?.loading}
+                        className="w-full text-[10px] h-9 border-white/10 hover:bg-white/5"
                         onClick={async () => {
+                          setProxyTestStatus({ loading: true, message: 'Testing tunnel connection...' });
                           try {
-                            const baseUrl = localProxyUrl.trim().replace(/\/$/, '');
+                            const baseUrl = (localProxyUrl || 'https://refinance-hunt-kit-lucas.trycloudflare.com').trim().replace(/\/$/, '');
                             const url = baseUrl.startsWith('http') ? baseUrl : `https://${baseUrl}`;
                             const response = await fetch(`${url}/api/generate`, {
                               method: 'POST',
@@ -2216,28 +1860,45 @@ export default function App() {
                               body: JSON.stringify({ prompt: 'ping', task: 'text' })
                             });
                             if (response.ok) {
-                              alert("Connection Successful! Your local proxy is reachable.");
+                              setProxyTestStatus({ success: true, loading: false, message: 'Tunnel is online & reachable!' });
                             } else {
-                              const err = await response.json().catch(() => ({ error: 'Unknown error' }));
-                              alert(`Connection Failed: ${err.error || response.statusText}`);
+                              const err = await response.json().catch(() => ({ error: 'Unknown response' }));
+                              setProxyTestStatus({ success: false, loading: false, message: `Connected with status: ${err.error || response.statusText}` });
                             }
                           } catch (err: any) {
-                            alert(`Connection Error: ${err.message}. Make sure your tunnel is active and the URL is correct.`);
+                            setProxyTestStatus({ 
+                              success: false, 
+                              loading: false, 
+                              message: `Could not reach tunnel: ${err.message || 'Check if cloudflared is active'}` 
+                            });
                           }
                         }}
                       >
-                        <RefreshCw size={12} className="mr-2" />
-                        Test Connection
+                        {proxyTestStatus?.loading ? <Loader2 size={12} className="mr-2 animate-spin" /> : <RefreshCw size={12} className="mr-2" />}
+                        Test Tunnel Connection
                       </Button>
+
+                      {proxyTestStatus && !proxyTestStatus.loading && (
+                        <div className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+                          proxyTestStatus.success 
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
+                            : 'bg-red-500/10 border-red-500/30 text-red-400'
+                        }`}>
+                          <span>{proxyTestStatus.message}</span>
+                          <button onClick={() => setProxyTestStatus(null)} className="text-white/40 hover:text-white">
+                            <X size={12} />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   <Button 
                     variant="primary" 
-                    className="w-full py-4"
+                    className="w-full py-4 font-semibold"
                     onClick={saveAPISettings}
                   >
-                    Save & Reload App
+                    Save & Apply Settings
                   </Button>
                 </div>
               </div>
@@ -2325,7 +1986,7 @@ export default function App() {
             </button>
           </div>
 
-          {user && (
+          {user ? (
             <div className="flex items-center gap-4">
               {userProfile?.role === 'admin' && (
                 <button 
@@ -2339,17 +2000,34 @@ export default function App() {
               <div className="flex items-center gap-3">
                 <div className="text-right hidden md:block">
                   <p className="text-[8px] font-bold text-white/30 uppercase tracking-tighter">Logged in as</p>
-                  <p className="text-[10px] font-bold text-white truncate max-w-[100px]">{user.displayName}</p>
+                  <p className="text-[10px] font-bold text-white truncate max-w-[100px]">{user.displayName || user.email || 'User'}</p>
                 </div>
-                <img src={user.photoURL || ''} className="w-7 h-7 rounded-full border border-white/20" />
+                {user.photoURL ? (
+                  <img src={user.photoURL} alt={user.displayName || 'User'} className="w-7 h-7 rounded-full border border-white/20" />
+                ) : (
+                  <div className="w-7 h-7 rounded-full bg-brand-accent/20 border border-brand-accent/40 flex items-center justify-center text-brand-accent text-xs font-bold">
+                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  </div>
+                )}
                 <button 
                   onClick={handleLogout}
+                  title="Sign Out"
                   className="p-1.5 hover:bg-white/5 rounded-lg transition-colors text-white/30 hover:text-red-400"
                 >
                   <LogOut size={14} />
                 </button>
               </div>
             </div>
+          ) : (
+            <Button 
+              variant="primary" 
+              size="sm"
+              className="py-1.5 px-4 rounded-full text-[10px] font-bold uppercase tracking-widest gap-2 shadow-lg shadow-brand-accent/20"
+              onClick={() => setShowAuthModal(true)}
+            >
+              <User size={12} />
+              Sign In
+            </Button>
           )}
           
           <Button 
@@ -2369,15 +2047,6 @@ export default function App() {
             <div className="min-h-[60vh] flex items-center justify-center">
               <Loader2 className="animate-spin text-brand-accent" size={48} />
             </div>
-          ) : !user ? (
-            <motion.div
-              key="login"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              <LoginScreen onLogin={handleLogin} />
-            </motion.div>
           ) : userProfile?.status === 'blocked' ? (
             <motion.div
               key="blocked"
@@ -2386,6 +2055,15 @@ export default function App() {
               exit={{ opacity: 0 }}
             >
               <BlockedScreen onLogout={handleLogout} />
+            </motion.div>
+          ) : !user && (stage === 'stage1' || stage === 'stage2' || stage === 'stage3' || stage === 'stage4' || stage === 'stage5' || stage === 'admin') ? (
+            <motion.div
+              key="auth-required"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <LoginScreen />
             </motion.div>
           ) : (
             <>
@@ -2418,10 +2096,29 @@ export default function App() {
                   Built for fashion brands and marketing creatives.
                 </p>
                 <div className="flex gap-4">
-                  <Button onClick={() => setShowNewProjectModal(true)} className="h-12 px-8 text-base">
+                  <Button 
+                    onClick={() => {
+                      if (!user) {
+                        setShowAuthModal(true);
+                      } else {
+                        setShowNewProjectModal(true);
+                      }
+                    }} 
+                    className="h-12 px-8 text-base"
+                  >
                     Start Creating <ArrowRight size={18} />
                   </Button>
-                  <Button variant="secondary" onClick={() => fileInputRef.current?.click()} className="h-12 px-8 text-base">
+                  <Button 
+                    variant="secondary" 
+                    onClick={() => {
+                      if (!user) {
+                        setShowAuthModal(true);
+                      } else {
+                        fileInputRef.current?.click();
+                      }
+                    }} 
+                    className="h-12 px-8 text-base"
+                  >
                     Upload Image
                   </Button>
                 </div>
@@ -2429,10 +2126,10 @@ export default function App() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 {[
-                  { stage: "Stage 1: Model Gen", desc: "Create unique, ultra-realistic human models with precise control.", icon: User, colorClass: "bg-brand-accent/10 text-brand-accent group-hover:bg-brand-accent", hoverText: "group-hover:text-brand-accent", action: () => setStage('stage1') },
-                  { stage: "Stage 2: Virtual Photoshoot", desc: "Combine your model with garments using human parsing.", icon: Camera, colorClass: "bg-brand-secondary/10 text-brand-secondary group-hover:bg-brand-secondary", hoverText: "group-hover:text-brand-secondary", action: () => setStage('stage2') },
-                  { stage: "Stage 3: Pose Pack", desc: "Transform your model into 10+ different poses.", icon: Layers, colorClass: "bg-brand-tertiary/10 text-brand-tertiary group-hover:bg-brand-tertiary", hoverText: "group-hover:text-brand-tertiary", action: () => setStage('stage3') },
-                  { stage: "Stage 4: Image → Video", desc: "Transform static images into cinematic 4K videos.", icon: Zap, colorClass: "bg-brand-quaternary/10 text-brand-quaternary group-hover:bg-brand-quaternary", hoverText: "group-hover:text-brand-quaternary", action: () => setStage('stage4') }
+                  { stage: "Stage 1: Model Gen", desc: "Create unique, ultra-realistic human models with precise control.", icon: User, colorClass: "bg-brand-accent/10 text-brand-accent group-hover:bg-brand-accent", hoverText: "group-hover:text-brand-accent", action: () => { if (!user) { setShowAuthModal(true); return; } setStage('stage1'); } },
+                  { stage: "Stage 2: Virtual Photoshoot", desc: "Combine your model with garments using human parsing.", icon: Camera, colorClass: "bg-brand-secondary/10 text-brand-secondary group-hover:bg-brand-secondary", hoverText: "group-hover:text-brand-secondary", action: () => { if (!user) { setShowAuthModal(true); return; } setStage('stage2'); } },
+                  { stage: "Stage 3: Pose Pack", desc: "Transform your model into 10+ different poses.", icon: Layers, colorClass: "bg-brand-tertiary/10 text-brand-tertiary group-hover:bg-brand-tertiary", hoverText: "group-hover:text-brand-tertiary", action: () => { if (!user) { setShowAuthModal(true); return; } setStage('stage3'); } },
+                  { stage: "Stage 4: Image → Video", desc: "Transform static images into cinematic 4K videos.", icon: Zap, colorClass: "bg-brand-quaternary/10 text-brand-quaternary group-hover:bg-brand-quaternary", hoverText: "group-hover:text-brand-quaternary", action: () => { if (!user) { setShowAuthModal(true); return; } setStage('stage4'); } }
                 ].map((s, i) => (
                   <motion.div 
                     key={i}
@@ -3715,6 +3412,11 @@ export default function App() {
             </motion.div>
           </motion.div>
         )}
+
+        <AuthModal 
+          isOpen={showAuthModal} 
+          onClose={() => setShowAuthModal(false)} 
+        />
       </AnimatePresence>
 
       {/* Footer */}

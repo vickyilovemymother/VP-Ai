@@ -3,6 +3,11 @@
   "name": "VP-Ai - Virtual Photoshoot Studio",
   "icons": [
     {
+      "src": "/LogoVickyLive.png",
+      "type": "image/png",
+      "sizes": "192x192 512x512"
+    },
+    {
       "src": "/assets/images/global/LogoVickyLive.png",
       "type": "image/png",
       "sizes": "192x192 512x512"

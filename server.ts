@@ -1,31 +1,27 @@
 import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { geminiRouter } from "./server/gemini";
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json({ limit: '50mb' }));
+  app.use(express.json({ limit: "50mb" }));
 
-  // API Routes
+  // API Routes FIRST
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
 
+  // Gemini Server-Side AI API
+  app.use("/api/gemini", geminiRouter);
+
   // Serve static assets directory
-  app.use('/assets', express.static(path.join(process.cwd(), 'public', 'assets')));
-  app.use('/assets', express.static(path.join(process.cwd(), 'assets')));
+  app.use("/assets", express.static(path.join(process.cwd(), "public", "assets")));
+  app.use("/assets", express.static(path.join(process.cwd(), "assets")));
 
-  // Note: In a real production app, these would interact with Firestore via Firebase Admin SDK.
-  // For this prototype, we'll handle most Firestore logic on the client side for simplicity,
-  // but we'll provide some utility routes here if needed.
-
-  // Vite middleware for development
+  // Vite middleware for development vs static bundle for production
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },

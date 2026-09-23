@@ -174,7 +174,7 @@ export const SetupGuide = ({ onBack }: SetupGuideProps) => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10">
                   <span className="text-sm font-mono text-white/50">Proxy URL</span>
-                  <span className="text-sm font-bold text-brand-accent">https://xyz-abc.trycloudflare.com</span>
+                  <span className="text-sm font-bold text-brand-accent font-mono text-xs">https://refinance-hunt-kit-lucas.trycloudflare.com</span>
                 </div>
                 <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10">
                   <span className="text-sm font-mono text-white/50">Proxy Key</span>

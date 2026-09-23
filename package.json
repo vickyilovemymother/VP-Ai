@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "bridge": "cd Key && node server.js",
-    "tunnel": ".\\Key\\cloudflared.exe tunnel --url http://localhost:3001"
+    "bridge": "node Key/server.js"
   },
   "dependencies": {
     "@google/genai": "^1.44.0",
@@ -21,7 +21,6 @@
     "@types/matter-js": "^0.20.2",
     "@types/three": "^0.183.1",
     "@vitejs/plugin-react": "^5.0.4",
-    "better-sqlite3": "^12.6.2",
     "dotenv": "^17.2.3",
     "express": "^4.22.1",
     "file-saver": "^2.0.5",
@@ -40,6 +39,7 @@
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
