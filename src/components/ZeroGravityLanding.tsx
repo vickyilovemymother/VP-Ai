@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Matter from 'matter-js';
 import { motion } from 'motion/react';
 import { Sparkles, Camera, Layers, Download, ArrowRight, User, MousePointer2 } from 'lucide-react';
+import { BRANDING } from '../config/branding';
 
 interface ZeroGravityLandingProps {
   onStart: () => void;
@@ -147,7 +148,7 @@ export const ZeroGravityLanding: React.FC<ZeroGravityLandingProps> = ({ onStart 
           animate={{ opacity: 1, y: 0 }}
           className="text-8xl font-serif font-bold text-white tracking-tighter text-center"
         >
-          VP-Ai <br />
+          {BRANDING.appShortName} <br />
           <span className="text-multi-color italic">
             Zero Gravity
           </span>

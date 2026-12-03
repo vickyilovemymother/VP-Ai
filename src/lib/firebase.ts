@@ -1,64 +1,90 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { 
-  getAuth, 
-  GoogleAuthProvider, 
-  OAuthProvider, 
-  browserLocalPersistence, 
-  setPersistence 
+import {
+  getAuth,
+  GoogleAuthProvider,
+  OAuthProvider,
+  browserLocalPersistence,
+  setPersistence
 } from 'firebase/auth';
-import { 
-  initializeFirestore, 
-  getFirestore, 
-  doc, 
+import {
+  initializeFirestore,
+  getFirestore,
+  doc,
   getDocFromServer,
-  Firestore 
+  Firestore
 } from 'firebase/firestore';
-import firebaseAppletConfig from '../../firebase-applet-config.json';
+import { getStorage } from 'firebase/storage';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 
-// Build environment-driven config with fallback to firebase-applet-config
+// Production-strict Firebase configuration (vp-ai-vickylive)
+// All values come from VITE_FIREBASE_* environment variables configured on Vercel / .env
+const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || 'vp-ai-vickylive';
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseAppletConfig.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 
-              (import.meta.env.VITE_FIREBASE_PROJECT_ID 
-                ? `${import.meta.env.VITE_FIREBASE_PROJECT_ID}.firebaseapp.com` 
-                : firebaseAppletConfig.authDomain),
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId || 'vp-ai-vickylive',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 
-                 (import.meta.env.VITE_FIREBASE_PROJECT_ID 
-                   ? `${import.meta.env.VITE_FIREBASE_PROJECT_ID}.firebasestorage.app` 
-                   : firebaseAppletConfig.storageBucket),
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseAppletConfig.messagingSenderId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || `${projectId}.firebaseapp.com`,
+  projectId,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
 };
 
-// Singleton Firebase App initialization
-export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
+);
+
+if (!isFirebaseConfigured && typeof window !== 'undefined') {
+  console.error(
+    '[Firebase Config] Missing required VITE_FIREBASE_* environment variables for project vp-ai-vickylive.'
+  );
+}
+
+// Singleton Firebase App initialization (guarded so missing Vercel env vars don't crash the landing UI)
+export const app = isFirebaseConfigured
+  ? getApps().length === 0
+    ? initializeApp(firebaseConfig)
+    : getApp()
+  : (null as any);
+
+// Optional Firebase App Check (free tier via reCAPTCHA v3 when site key is configured)
+if (typeof window !== 'undefined' && app && import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY) {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (err) {
+    console.warn('[Firebase App Check] Initialization skipped:', (err as Error).message);
+  }
+}
 
 // Initialize Firebase Auth
-export const auth = getAuth(app);
+export const auth = app ? getAuth(app) : (null as any);
 
-// Enforce browser local persistence
-setPersistence(auth, browserLocalPersistence).catch((err) => {
-  console.warn("Failed to set auth persistence:", err);
-});
+if (auth) {
+  setPersistence(auth, browserLocalPersistence).catch((err) => {
+    console.warn('Failed to set auth persistence:', err);
+  });
+}
 
-// Determine Firestore Database ID
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || 
-                   firebaseAppletConfig.firestoreDatabaseId || 
-                   '(default)';
+// Determine Firestore Database ID (production default is '(default)')
+const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || '(default)';
 
-// Initialize Firestore singleton with long polling for maximum reliability across iframes and sandboxes
-let firestoreInstance: Firestore;
-try {
-  firestoreInstance = initializeFirestore(app, {
-    experimentalForceLongPolling: true,
-  }, databaseId);
-} catch (e) {
-  // If already initialized, retrieve existing instance
-  firestoreInstance = getFirestore(app, databaseId);
+let firestoreInstance: Firestore = null as any;
+if (app) {
+  try {
+    firestoreInstance = initializeFirestore(
+      app,
+      { experimentalForceLongPolling: true },
+      databaseId
+    );
+  } catch {
+    firestoreInstance = getFirestore(app, databaseId);
+  }
 }
 
 export const db = firestoreInstance;
+export const storage = app ? getStorage(app) : (null as any);
 
 // Auth Providers
 export const googleProvider = new GoogleAuthProvider();
@@ -68,20 +94,19 @@ export const appleProvider = new OAuthProvider('apple.com');
 
 // Connection Validation
 export async function validateFirestoreConnection(): Promise<boolean> {
+  if (!isFirebaseConfigured) return false;
   try {
     await getDocFromServer(doc(db, 'system', 'connection-check'));
     return true;
   } catch (error: any) {
     if (error?.message?.includes('the client is offline')) {
-      console.warn("Firestore client appears offline. Check network or Firebase configuration.");
+      console.warn('Firestore client appears offline. Check network or Firebase configuration.');
     }
-    // Expected to fail permission-check if unauthenticated, but reaching the server validates connection
     return true;
   }
 }
 
-// Initial connection verification run in background
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && isFirebaseConfigured) {
   validateFirestoreConnection().catch(() => {});
 }
 

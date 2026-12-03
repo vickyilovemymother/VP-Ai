@@ -1,0 +1,68 @@
+name: VP-Ai Security & Quality CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  secret-and-sast-scan:
+    name: Secrets, SAST & Dependency Audit (Free OSS)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Semgrep Community Edition SAST
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/security-audit
+            p/owasp-top-ten
+            p/typescript
+
+      - name: OSV-Scanner Dependency Check
+        uses: google/osv-scanner-action/osv-scanner-action@v1.9.2
+        with:
+          scan-args: |-
+            --lockfile=package-lock.json
+
+  build-and-security-tests:
+    name: TypeCheck, Build & Security Regression Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: NPM Audit (High/Critical Gate)
+        run: npm audit --audit-level=high
+
+      - name: TypeScript Lint
+        run: npm run lint
+
+      - name: Production Build (No Source Maps)
+        run: npm run build
+
+      - name: Run Automated Security Tests
+        run: npm run test:security

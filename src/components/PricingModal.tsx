@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, X, Zap, Crown, Star, ShieldCheck, CreditCard, Loader2, ArrowLeft } from 'lucide-react';
+import { Check, X, Zap, Crown, Star, ShieldCheck, CreditCard, Loader2, ArrowLeft, AlertCircle } from 'lucide-react';
+import { BRANDING } from '../config/branding';
+import { getAuthToken } from '../services/authService';
 
 interface PricingModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onUpgrade: () => Promise<void>;
+  onRequireAuth?: () => void;
   currentPlan: string;
 }
 
@@ -14,10 +16,10 @@ const Button = ({ children, onClick, variant = 'primary', className = '', disabl
     primary: 'ai-button-primary',
     secondary: 'ai-button-secondary',
   };
-  
+
   return (
-    <button 
-      onClick={onClick} 
+    <button
+      onClick={onClick}
       disabled={disabled || loading}
       className={`px-6 py-3 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 ${variants[variant as keyof typeof variants]} ${className}`}
     >
@@ -26,256 +28,265 @@ const Button = ({ children, onClick, variant = 'primary', className = '', disabl
   );
 };
 
-export const PricingModal = ({ isOpen, onClose, onUpgrade, currentPlan }: PricingModalProps) => {
-  const [view, setView] = useState<'pricing' | 'checkout' | 'success'>('pricing');
+export const PricingModal = ({ isOpen, onClose, onRequireAuth, currentPlan }: PricingModalProps) => {
+  const [selectedPlan, setSelectedPlan] = useState<'pro' | 'enterprise'>('pro');
   const [isUpgrading, setIsUpgrading] = useState(false);
+  const [billingError, setBillingError] = useState<string | null>(null);
 
   const plans = [
     {
+      id: 'free' as const,
       name: 'Free',
       price: '$0',
       description: 'Perfect for getting started',
       features: [
-        '5 Model generations / month',
+        '15 Model generations / month',
         'Standard resolution',
         'Basic pose library',
-        'Community support'
+        'Community support',
       ],
-      buttonText: currentPlan === 'free' ? 'Current Plan' : 'Downgrade',
+      buttonText: currentPlan === 'free' ? 'Current Plan' : 'Manage Subscription',
       buttonVariant: 'secondary',
       highlight: false,
-      disabled: currentPlan === 'free'
+      disabled: currentPlan === 'free',
     },
     {
+      id: 'pro' as const,
       name: 'Pro',
       price: '$29',
       period: '/month',
       description: 'For professional creators',
       features: [
-        'Unlimited model generations',
-        '4K Ultra-HD resolution',
-        'Custom pose uploading',
-        'Priority GPU access',
+        '1,000 high-resolution generations / month',
+        '4K Ultra-HD export pipeline',
+        'Custom pose & multi-garment styling',
+        'Priority processing queue',
         'Commercial usage rights',
-        'Advanced background removal'
+        'Server-verified billing protection',
       ],
       buttonText: currentPlan === 'pro' ? 'Current Plan' : 'Upgrade to Pro',
       buttonVariant: 'primary',
       highlight: true,
-      disabled: currentPlan === 'pro'
-    }
+      disabled: currentPlan === 'pro',
+    },
+    {
+      id: 'enterprise' as const,
+      name: 'Enterprise',
+      price: '$99',
+      period: '/month',
+      description: 'For fashion houses & teams',
+      features: [
+        '10,000 generations / month',
+        'Dedicated brand workspace & RBAC',
+        'White-label commercial licensing',
+        'Priority enterprise support',
+      ],
+      buttonText: currentPlan === 'enterprise' ? 'Current Plan' : 'Upgrade to Enterprise',
+      buttonVariant: 'secondary',
+      highlight: false,
+      disabled: currentPlan === 'enterprise',
+    },
   ];
 
-  const handleUpgradeClick = async () => {
-    setView('checkout');
+  const handleStartStripeCheckout = async (planId: 'pro' | 'enterprise') => {
+    setBillingError(null);
+    setSelectedPlan(planId);
+    const token = await getAuthToken();
+    if (!token) {
+      onClose();
+      onRequireAuth?.();
+      return;
+    }
+
+    setIsUpgrading(true);
+    try {
+      const res = await fetch('/api/billing/create-checkout-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ planId }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not initiate secure checkout session.');
+      }
+
+      if (data.url && typeof data.url === 'string' && data.url.startsWith('https://')) {
+        window.location.href = data.url;
+      } else {
+        throw new Error('Invalid checkout session URL received from server.');
+      }
+    } catch (err: any) {
+      setBillingError(err.message || 'Billing checkout failed.');
+    } finally {
+      setIsUpgrading(false);
+    }
   };
 
-  const handlePayment = async () => {
+  const handleManageBilling = async () => {
+    setBillingError(null);
+    const token = await getAuthToken();
+    if (!token) {
+      onClose();
+      onRequireAuth?.();
+      return;
+    }
+
     setIsUpgrading(true);
-    // Simulate payment gateway delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    await onUpgrade();
-    setIsUpgrading(false);
-    setView('success');
+    try {
+      const res = await fetch('/api/billing/create-portal-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to open billing portal.');
+      }
+      if (data.url && typeof data.url === 'string' && data.url.startsWith('https://')) {
+        window.location.href = data.url;
+      }
+    } catch (err: any) {
+      setBillingError(err.message || 'Failed to open billing portal.');
+    } finally {
+      setIsUpgrading(false);
+    }
   };
 
   return (
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6">
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+            className="absolute inset-0 bg-neutral-950/60 backdrop-blur-sm"
           />
-          
-          <motion.div 
+
+          <motion.div
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative w-full max-w-4xl bg-zinc-900 border border-white/10 rounded-[2rem] overflow-hidden shadow-2xl"
+            className="relative w-full max-w-5xl bg-white border border-neutral-300 rounded-[2rem] overflow-hidden shadow-2xl max-h-[92vh] overflow-y-auto"
           >
-            {/* Close Button */}
-            <button 
+            <button
               onClick={onClose}
-              className="absolute top-6 right-6 p-2 text-white/40 hover:text-white hover:bg-white/5 rounded-full transition-all z-10"
+              className="absolute top-6 right-6 p-2 text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 rounded-full transition-all z-10"
             >
               <X size={24} />
             </button>
 
-            {view === 'pricing' && (
-              <div className="grid md:grid-cols-2">
-                {/* Left Side: Marketing */}
-                <div className="p-8 md:p-12 bg-gradient-to-br from-brand-accent/20 to-transparent flex flex-col justify-center border-b md:border-b-0 md:border-r border-white/10">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-accent/10 border border-brand-accent/20 text-brand-accent text-[10px] font-bold uppercase tracking-widest mb-6 w-fit">
-                    <Crown size={12} /> Premium Access
-                  </div>
-                  <h2 className="text-4xl md:text-5xl font-display font-bold text-white mb-6 leading-tight">
-                    Unlock the full power of <span className="text-gradient">VP-Ai</span>
-                  </h2>
-                  <p className="text-white/60 text-lg mb-8 leading-relaxed">
-                    Join thousands of professional designers and brands using VP-Ai to transform their fashion workflow.
-                  </p>
-                  
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-3 text-white/80">
-                      <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
-                        <Star size={16} className="text-brand-accent" />
-                      </div>
-                      <span className="text-sm">Trusted by 500+ Fashion Brands</span>
-                    </div>
-                    <div className="flex items-center gap-3 text-white/80">
-                      <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
-                        <ShieldCheck size={16} className="text-emerald-400" />
-                      </div>
-                      <span className="text-sm">Secure Payment & Instant Access</span>
-                    </div>
-                  </div>
+            <div className="grid md:grid-cols-12">
+              {/* Left Side: Marketing */}
+              <div className="md:col-span-5 p-8 md:p-10 bg-neutral-50/90 flex flex-col justify-center border-b md:border-b-0 md:border-r border-neutral-200">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-neutral-900 text-white text-[10px] font-bold uppercase tracking-widest mb-6 w-fit shadow-xs">
+                  <Crown size={12} /> Enterprise Billing
                 </div>
-
-                {/* Right Side: Plans */}
-                <div className="p-8 md:p-12 space-y-8">
-                  <div className="grid gap-6">
-                    {plans.map((plan) => (
-                      <div 
-                        key={plan.name}
-                        className={`p-6 rounded-2xl border transition-all duration-500 ${
-                          plan.highlight 
-                            ? 'bg-white/5 border-brand-accent/50 shadow-[0_0_30px_rgba(255,99,33,0.1)]' 
-                            : 'bg-transparent border-white/10'
-                        }`}
-                      >
-                        <div className="flex justify-between items-start mb-4">
-                          <div>
-                            <h3 className="text-xl font-bold text-white">{plan.name}</h3>
-                            <p className="text-xs text-white/40">{plan.description}</p>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-2xl font-bold text-white">{plan.price}</span>
-                            {plan.period && <span className="text-xs text-white/40">{plan.period}</span>}
-                          </div>
-                        </div>
-                        
-                        <ul className="space-y-3 mb-6">
-                          {plan.features.map((feature) => (
-                            <li key={feature} className="flex items-center gap-2 text-sm text-white/60">
-                              <Check size={14} className={plan.highlight ? 'text-brand-accent' : 'text-white/40'} />
-                              {feature}
-                            </li>
-                          ))}
-                        </ul>
-
-                        <Button 
-                          variant={plan.buttonVariant} 
-                          className="w-full"
-                          disabled={plan.disabled}
-                          onClick={() => {
-                            if (plan.highlight && !plan.disabled) {
-                              handleUpgradeClick();
-                            }
-                          }}
-                        >
-                          {plan.highlight && <Zap size={16} />}
-                          {plan.buttonText}
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                  
-                  <p className="text-[10px] text-center text-white/20 uppercase tracking-widest">
-                    Cancel anytime • No hidden fees • 7-day money back guarantee
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {view === 'checkout' && (
-              <div className="p-12 flex flex-col items-center justify-center min-h-[500px]">
-                <button 
-                  onClick={() => setView('pricing')}
-                  className="absolute top-6 left-6 flex items-center gap-2 text-white/40 hover:text-white transition-colors"
-                >
-                  <ArrowLeft size={20} />
-                  <span className="text-sm font-bold uppercase tracking-wider">Back</span>
-                </button>
-
-                <div className="w-full max-w-md space-y-8">
-                  <div className="text-center">
-                    <div className="w-16 h-16 bg-brand-accent/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                      <CreditCard size={32} className="text-brand-accent" />
-                    </div>
-                    <h3 className="text-3xl font-display font-bold text-white mb-2">Secure Checkout</h3>
-                    <p className="text-white/40">Complete your upgrade to VP-Ai Pro</p>
-                  </div>
-
-                  <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-6">
-                    <div className="flex justify-between items-center pb-6 border-b border-white/10">
-                      <div>
-                        <p className="text-sm font-bold text-white">VP-Ai Pro Plan</p>
-                        <p className="text-xs text-white/40">Monthly Subscription</p>
-                      </div>
-                      <p className="text-xl font-bold text-white">$29.00</p>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center gap-3">
-                        <ShieldCheck size={20} className="text-emerald-400" />
-                        <p className="text-xs text-emerald-400 font-medium">
-                          Free Payment Gateway Connected (Test Mode)
-                        </p>
-                      </div>
-                      
-                      <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">Card Details</label>
-                        <div className="p-4 bg-black/40 border border-white/10 rounded-xl text-white/60 text-sm">
-                          •••• •••• •••• 4242 (Test Card)
-                        </div>
-                      </div>
-                    </div>
-
-                    <Button 
-                      variant="primary" 
-                      className="w-full py-4 text-lg"
-                      loading={isUpgrading}
-                      onClick={handlePayment}
-                    >
-                      Pay $29.00 & Upgrade
-                    </Button>
-                  </div>
-
-                  <p className="text-[10px] text-center text-white/20 uppercase tracking-widest">
-                    Powered by VP-Ai Secure Checkout
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {view === 'success' && (
-              <div className="p-12 flex flex-col items-center justify-center min-h-[500px] text-center">
-                <motion.div 
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  className="w-24 h-24 bg-emerald-500 rounded-full flex items-center justify-center mb-8 shadow-[0_0_50px_rgba(16,185,129,0.3)]"
-                >
-                  <Check size={48} className="text-white" />
-                </motion.div>
-                
-                <h3 className="text-4xl font-display font-bold text-white mb-4">Welcome to Pro!</h3>
-                <p className="text-white/60 text-lg max-w-md mb-12 leading-relaxed">
-                  Your account has been successfully upgraded. You now have unlimited access to all premium features.
+                <h2 className="text-3xl md:text-4xl font-display font-bold text-neutral-900 mb-5 leading-tight tracking-tight">
+                  Unlock the full power of <span className="underline decoration-neutral-300">{BRANDING.appName}</span>
+                </h2>
+                <p className="text-neutral-600 text-sm mb-8 leading-relaxed">
+                  Join fashion houses and enterprise brands using {BRANDING.appShortName} for autonomous model synthesis and virtual catalog production.
                 </p>
 
-                <Button 
-                  variant="primary" 
-                  className="px-12"
-                  onClick={onClose}
-                >
-                  Start Creating
-                </Button>
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3 text-neutral-800">
+                    <div className="w-8 h-8 rounded-full bg-white border border-neutral-200 flex items-center justify-center shadow-xs">
+                      <Star size={16} className="text-neutral-900" />
+                    </div>
+                    <span className="text-sm font-medium">Trusted by 500+ Fashion Brands</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-neutral-800">
+                    <div className="w-8 h-8 rounded-full bg-white border border-neutral-200 flex items-center justify-center shadow-xs">
+                      <ShieldCheck size={16} className="text-emerald-600" />
+                    </div>
+                    <span className="text-sm font-medium">Verified Stripe Checkout &amp; Webhook Sync</span>
+                  </div>
+                </div>
+
+                {currentPlan !== 'free' && (
+                  <Button
+                    variant="secondary"
+                    className="mt-8 w-full text-xs uppercase tracking-wider"
+                    loading={isUpgrading}
+                    onClick={handleManageBilling}
+                  >
+                    <CreditCard size={14} /> Manage Existing Subscription
+                  </Button>
+                )}
               </div>
-            )}
+
+              {/* Right Side: Plans */}
+              <div className="md:col-span-7 p-8 md:p-10 space-y-6 bg-white">
+                {billingError && (
+                  <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-2.5 text-xs text-red-700">
+                    <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                    <div className="flex-1">{billingError}</div>
+                  </div>
+                )}
+
+                <div className="grid gap-4">
+                  {plans.map((plan) => (
+                    <div
+                      key={plan.name}
+                      className={`p-5 rounded-2xl border transition-all duration-300 ${
+                        plan.highlight
+                          ? 'bg-neutral-50 border-neutral-900 shadow-md ring-1 ring-neutral-900'
+                          : 'bg-white border-neutral-200 hover:border-neutral-300'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start mb-3">
+                        <div>
+                          <h3 className="text-lg font-bold text-neutral-900">{plan.name}</h3>
+                          <p className="text-xs text-neutral-500">{plan.description}</p>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-2xl font-bold text-neutral-900">{plan.price}</span>
+                          {plan.period && <span className="text-xs text-neutral-500 font-mono">{plan.period}</span>}
+                        </div>
+                      </div>
+
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-4">
+                        {plan.features.map((feature) => (
+                          <li key={feature} className="flex items-center gap-2 text-xs text-neutral-700 font-medium">
+                            <Check size={13} className={plan.highlight ? 'text-neutral-900 shrink-0' : 'text-neutral-400 shrink-0'} />
+                            <span>{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <Button
+                        variant={plan.buttonVariant}
+                        className="w-full text-xs uppercase tracking-wider"
+                        disabled={plan.disabled || isUpgrading}
+                        loading={isUpgrading && selectedPlan === plan.id}
+                        onClick={() => {
+                          if (plan.id === 'pro' || plan.id === 'enterprise') {
+                            handleStartStripeCheckout(plan.id);
+                          } else if (currentPlan !== 'free') {
+                            handleManageBilling();
+                          }
+                        }}
+                      >
+                        {plan.highlight && <Zap size={16} />}
+                        {plan.buttonText}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="text-[10px] text-center text-neutral-400 uppercase tracking-widest font-mono">
+                  Server-verified Stripe billing • Cancel anytime
+                </p>
+              </div>
+            </div>
           </motion.div>
         </div>
       )}

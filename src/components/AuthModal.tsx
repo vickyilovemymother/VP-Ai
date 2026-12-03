@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { BRANDING } from '../config/branding';
 import { 
   X, 
   Mail, 
@@ -20,7 +21,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
-import { formatAuthError } from '../services/authService';
+import { formatAuthError, validatePasswordStrength } from '../services/authService';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -80,6 +81,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (resendTimer <= 0) return;
+    const timer = setInterval(() => {
+      setResendTimer((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendTimer]);
+
   if (!isOpen) return null;
 
   const handleGoogleSignIn = async () => {
@@ -138,8 +147,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMsg('Please enter your email and a strong password.');
       return;
     }
-    if (password.length < 6) {
-      setErrorMsg('Password must be at least 6 characters long.');
+    const pwError = validatePasswordStrength(password);
+    if (pwError) {
+      setErrorMsg(pwError);
       return;
     }
     if (password !== confirmPassword) {
@@ -150,7 +160,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     setLoading(true);
-    setActionLoadingText('Creating your VP-Ai account...');
+    setActionLoadingText(`Creating your ${BRANDING.appName} account...`);
     try {
       await signUpWithEmail(name, email, password);
       if (onClose) onClose();
@@ -284,10 +294,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* Header */}
         <div className="text-center space-y-2 mb-6">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-accent/10 border border-brand-accent/20 text-brand-accent text-[10px] font-bold uppercase tracking-widest mb-1">
-            VP-Ai Cloud
+            {BRANDING.appName}
           </div>
           <h2 className="text-3xl font-display font-bold text-white tracking-tight">
-            {tab === 'signin' && 'Welcome to VP-Ai'}
+            {tab === 'signin' && `Welcome to ${BRANDING.appShortName}`}
             {tab === 'signup' && 'Create Your Account'}
             {tab === 'forgot' && 'Reset Password'}
             {tab === 'phone' && 'Mobile OTP Sign In'}
@@ -516,7 +526,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min 6 characters"
+                    placeholder="Min 8 chars (A-Z, a-z, 0-9)"
                     className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder:text-white/20 focus:border-brand-accent outline-none transition-all"
                   />
                 </div>
@@ -621,10 +631,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <select
                       value={countryCode}
                       onChange={(e) => setCountryCode(e.target.value)}
-                      className="bg-white/5 border border-white/10 rounded-xl px-3 py-3 text-xs text-white focus:outline-none focus:border-brand-accent appearance-none cursor-pointer max-w-[120px]"
+                      className="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-3 text-xs text-white focus:outline-none focus:border-brand-accent appearance-none cursor-pointer max-w-[120px]"
                     >
                       {COUNTRY_CODES.map((item) => (
-                        <option key={item.code} value={item.code} className="bg-zinc-900 text-white">
+                        <option key={item.code} value={item.code} className="bg-neutral-900 text-white">
                           {item.code} ({item.country})
                         </option>
                       ))}

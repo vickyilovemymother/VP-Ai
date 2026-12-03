@@ -4,6 +4,7 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
+  sendEmailVerification,
   updateProfile,
   onAuthStateChanged,
   User as FirebaseUser,
@@ -19,10 +20,38 @@ import {
 import { auth, db, googleProvider, appleProvider } from '../lib/firebase';
 import { UserProfile } from '../types';
 
-export const ADMIN_EMAILS = [
-  'vicky.vignesh1020@gmail.com',
-  'vigneshwaranp@avataar.ai'
-];
+/**
+ * Password complexity check: >= 8 chars with uppercase, lowercase, and number
+ */
+export function validatePasswordStrength(password: string): string | null {
+  if (!password || password.length < 8) {
+    return 'Password must be at least 8 characters long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must include at least one uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must include at least one lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must include at least one number.';
+  }
+  return null;
+}
+
+/**
+ * Returns fresh Firebase ID token for authenticated backend API calls
+ */
+export async function getAuthToken(forceRefresh = false): Promise<string | null> {
+  if (!auth) return null;
+  const current = auth.currentUser;
+  if (!current) return null;
+  try {
+    return await current.getIdToken(forceRefresh);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Transforms Firebase Auth error codes into clean, human-readable user messages
@@ -40,7 +69,7 @@ export function formatAuthError(error: any): string {
     case 'auth/email-already-in-use':
       return 'An account already exists with this email address. Please sign in instead.';
     case 'auth/weak-password':
-      return 'Password is too weak. Please use at least 6 characters with a combination of letters and numbers.';
+      return 'Password is too weak. Use at least 8 characters with uppercase, lowercase, and numbers.';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
     case 'auth/user-disabled':
@@ -54,7 +83,7 @@ export function formatAuthError(error: any): string {
     case 'auth/too-many-requests':
       return 'Too many failed login attempts. Please wait a few moments before trying again.';
     case 'auth/requires-recent-login':
-      return 'This sensitive operation requires a recent login. Please log in again.';
+      return 'This sensitive operation requires a recent login. Please sign in again.';
     case 'auth/operation-not-allowed':
       return 'This sign-in provider is not enabled in Firebase Console. Please verify Authentication providers.';
     case 'auth/unauthorized-domain':
@@ -65,18 +94,46 @@ export function formatAuthError(error: any): string {
 }
 
 /**
- * Creates or synchronizes the user profile in Firestore
+ * Calls server-side /api/auth/bootstrap so Admin SDK synchronizes verified roles & invitations
+ */
+async function syncServerClaims(fbUser: FirebaseUser): Promise<'admin' | 'user' | null> {
+  try {
+    const token = await fbUser.getIdToken();
+    const res = await fetch('/api/auth/bootstrap', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      await fbUser.getIdToken(true); // refresh claims if updated
+      return data.role === 'admin' ? 'admin' : 'user';
+    }
+  } catch {
+    // Non-fatal if running offline
+  }
+  return null;
+}
+
+/**
+ * Creates or synchronizes the user profile in Firestore (never assigns privileged roles/plans client-side)
  */
 export async function syncUserProfile(
-  fbUser: FirebaseUser, 
+  fbUser: FirebaseUser,
   additionalData?: { displayName?: string; provider?: string }
 ): Promise<UserProfile> {
   const userRef = doc(db, 'users', fbUser.uid);
   const userSnap = await getDoc(userRef);
 
-  const isAdminUser = fbUser.email ? ADMIN_EMAILS.includes(fbUser.email.toLowerCase()) : false;
-  const fallbackEmail = fbUser.email || (fbUser.phoneNumber ? `${fbUser.phoneNumber.replace(/[^0-9]/g, '')}@phone.vp-ai.com` : null);
-  const resolvedDisplayName = additionalData?.displayName || fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'VP-Ai Creator');
+  const fallbackEmail =
+    fbUser.email ||
+    (fbUser.phoneNumber ? `${fbUser.phoneNumber.replace(/[^0-9]/g, '')}@phone.virtustudio.ai` : null);
+  const resolvedDisplayName =
+    additionalData?.displayName ||
+    fbUser.displayName ||
+    (fbUser.email ? fbUser.email.split('@')[0] : 'Studio Creator');
   const provider = additionalData?.provider || fbUser.providerData[0]?.providerId || 'email';
 
   if (!userSnap.exists()) {
@@ -86,31 +143,29 @@ export async function syncUserProfile(
       phoneNumber: fbUser.phoneNumber || null,
       displayName: resolvedDisplayName,
       photoURL: fbUser.photoURL || null,
-      provider: provider,
-      role: isAdminUser ? 'admin' : 'user',
+      provider,
+      role: 'user',
       plan: 'free',
       status: 'active',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       lastLogin: serverTimestamp(),
-      lastLoginAt: serverTimestamp()
+      lastLoginAt: serverTimestamp(),
     };
 
     await setDoc(userRef, newProfile);
+    const serverRole = await syncServerClaims(fbUser);
+    if (serverRole === 'admin') {
+      newProfile.role = 'admin';
+    }
     return newProfile;
   } else {
     const existing = userSnap.data() as UserProfile;
     const updates: Partial<UserProfile> = {
       lastLogin: serverTimestamp(),
       lastLoginAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(),
     };
-
-    // Promote designated super-admins automatically
-    if (isAdminUser && existing.role !== 'admin') {
-      updates.role = 'admin';
-      existing.role = 'admin';
-    }
 
     if (fbUser.photoURL && !existing.photoURL) {
       updates.photoURL = fbUser.photoURL;
@@ -128,13 +183,14 @@ export async function syncUserProfile(
     }
 
     await updateDoc(userRef, updates);
+    const serverRole = await syncServerClaims(fbUser);
+    if (serverRole) {
+      existing.role = serverRole;
+    }
     return { ...existing, ...updates };
   }
 }
 
-/**
- * Fetch user profile from Firestore by UID
- */
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   try {
     const userRef = doc(db, 'users', uid);
@@ -144,15 +200,19 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
     }
     return null;
   } catch (err) {
-    console.warn("Could not retrieve user profile:", err);
+    console.warn('Could not retrieve user profile:', err);
     return null;
   }
 }
 
-/**
- * Google Sign-In with popup
- */
+function assertFirebaseReady() {
+  if (!auth || !db) {
+    throw new Error('Authentication service is not configured yet. Configure VITE_FIREBASE_* environment variables on your host.');
+  }
+}
+
 export async function signInWithGoogle(): Promise<{ user: FirebaseUser; profile: UserProfile }> {
+  assertFirebaseReady();
   try {
     const cred = await signInWithPopup(auth, googleProvider);
     const profile = await syncUserProfile(cred.user, { provider: 'google.com' });
@@ -162,10 +222,8 @@ export async function signInWithGoogle(): Promise<{ user: FirebaseUser; profile:
   }
 }
 
-/**
- * Apple Sign-In with popup
- */
 export async function signInWithApple(): Promise<{ user: FirebaseUser; profile: UserProfile }> {
+  assertFirebaseReady();
   try {
     const cred = await signInWithPopup(auth, appleProvider);
     const profile = await syncUserProfile(cred.user, { provider: 'apple.com' });
@@ -175,22 +233,26 @@ export async function signInWithApple(): Promise<{ user: FirebaseUser; profile: 
   }
 }
 
-/**
- * Email + Password Registration
- */
 export async function signUpWithEmail(
   name: string,
   email: string,
   pass: string
 ): Promise<{ user: FirebaseUser; profile: UserProfile }> {
+  assertFirebaseReady();
+  const pwErr = validatePasswordStrength(pass);
+  if (pwErr) {
+    throw new Error(pwErr);
+  }
   try {
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
     if (name.trim()) {
       await updateProfile(cred.user, { displayName: name.trim() });
     }
-    const profile = await syncUserProfile(cred.user, { 
+    // Send verification email immediately on registration
+    await sendEmailVerification(cred.user).catch(() => {});
+    const profile = await syncUserProfile(cred.user, {
       displayName: name.trim(),
-      provider: 'password' 
+      provider: 'password',
     });
     return { user: cred.user, profile };
   } catch (error: any) {
@@ -198,13 +260,11 @@ export async function signUpWithEmail(
   }
 }
 
-/**
- * Email + Password Sign-In
- */
 export async function signInWithEmail(
-  email: string, 
+  email: string,
   pass: string
 ): Promise<{ user: FirebaseUser; profile: UserProfile }> {
+  assertFirebaseReady();
   try {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
     const profile = await syncUserProfile(cred.user, { provider: 'password' });
@@ -214,10 +274,17 @@ export async function signInWithEmail(
   }
 }
 
-/**
- * Send password reset email
- */
+export async function resendVerificationEmail(): Promise<void> {
+  if (!auth?.currentUser) throw new Error('Not signed in');
+  try {
+    await sendEmailVerification(auth.currentUser);
+  } catch (error: any) {
+    throw new Error(formatAuthError(error));
+  }
+}
+
 export async function sendPasswordReset(email: string): Promise<void> {
+  assertFirebaseReady();
   try {
     await sendPasswordResetEmail(auth, email.trim());
   } catch (error: any) {
@@ -225,10 +292,8 @@ export async function sendPasswordReset(email: string): Promise<void> {
   }
 }
 
-/**
- * Sign out current user
- */
 export async function signOutUser(): Promise<void> {
+  if (!auth) return;
   try {
     await signOut(auth);
   } catch (error: any) {
@@ -236,16 +301,16 @@ export async function signOutUser(): Promise<void> {
   }
 }
 
-/**
- * Get current authenticated Firebase user
- */
 export function getCurrentUser(): FirebaseUser | null {
-  return auth.currentUser;
+  return auth?.currentUser ?? null;
 }
 
-/**
- * Listen to auth state transitions
- */
 export function onAuthChange(callback: NextOrObserver<FirebaseUser | null>) {
+  if (!auth) {
+    if (typeof callback === 'function') {
+      callback(null);
+    }
+    return () => {};
+  }
   return onAuthStateChanged(auth, callback);
 }

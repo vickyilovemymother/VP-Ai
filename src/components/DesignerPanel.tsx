@@ -9,15 +9,6 @@ interface DesignerPanelProps {
   setSelectedLayerId: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
-declare global {
-  interface Window {
-    aistudio?: {
-      openSelectKey?: () => Promise<void>;
-      hasSelectedApiKey?: () => Promise<boolean>;
-    };
-  }
-}
-
 export const DesignerPanel: React.FC<DesignerPanelProps> = ({
   layers,
   setLayers,
@@ -94,36 +85,30 @@ export const DesignerPanel: React.FC<DesignerPanelProps> = ({
   return (
     <div className="flex flex-col gap-6 w-full">
       {/* Layer Manager */}
-      <div className="bg-white/5 border border-white/10 rounded-xl p-4">
+      <div className="bg-neutral-50 border border-neutral-200/90 rounded-2xl p-4 shadow-xs">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+            <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
               <Layers size={16} /> Layer Manager
             </h3>
-            {process.env.API_KEY && (
-              <div className="flex items-center gap-1 px-1.5 py-0.5 bg-brand-accent/10 border border-brand-accent/20 rounded-full">
-                <div className="w-1 h-1 rounded-full bg-brand-accent animate-pulse" />
-                <span className="text-[8px] font-bold text-gradient uppercase tracking-tighter">HQ Mode</span>
-              </div>
-            )}
           </div>
           <div className="flex gap-2">
             <select
-              className="bg-black/50 border border-white/10 rounded-lg px-2 py-1 text-xs text-white"
+              className="bg-white border border-neutral-300 rounded-lg px-2.5 py-1 text-xs text-neutral-900 font-medium focus:outline-none focus:ring-1 focus:ring-neutral-900/20 shadow-xs cursor-pointer"
               value={newLayerCategory}
               onChange={(e) => setNewLayerCategory(e.target.value as LayerCategory)}
             >
-              <option value="top">Top Wear</option>
-              <option value="bottom">Bottom Wear</option>
-              <option value="outerwear">Outerwear</option>
-              <option value="dress">Full Dress</option>
-              <option value="shoes">Footwear / Shoes</option>
-              <option value="cap">Headwear / Cap</option>
-              <option value="accessory">Accessory (Watch/Chain)</option>
+              <option value="top" className="bg-white text-neutral-900">Top Wear</option>
+              <option value="bottom" className="bg-white text-neutral-900">Bottom Wear</option>
+              <option value="outerwear" className="bg-white text-neutral-900">Outerwear</option>
+              <option value="dress" className="bg-white text-neutral-900">Full Dress</option>
+              <option value="shoes" className="bg-white text-neutral-900">Footwear / Shoes</option>
+              <option value="cap" className="bg-white text-neutral-900">Headwear / Cap</option>
+              <option value="accessory" className="bg-white text-neutral-900">Accessory (Watch/Chain)</option>
             </select>
             <button
               onClick={handleAddLayer}
-              className="bg-brand-accent text-black p-1 rounded-lg hover:bg-brand-accent/80 transition-colors"
+              className="bg-neutral-900 text-white p-1.5 rounded-lg hover:bg-neutral-800 transition-colors shadow-xs"
             >
               <Plus size={16} />
             </button>
@@ -187,14 +172,6 @@ export const DesignerPanel: React.FC<DesignerPanelProps> = ({
         <div className="bg-white/5 border border-white/10 rounded-xl p-4 flex flex-col gap-4">
           <h3 className="text-sm font-semibold text-white border-b border-white/10 pb-2 mb-2 flex items-center justify-between">
             <span>Editing: {selectedLayer.name}</span>
-            {!process.env.API_KEY && (
-              <button 
-                onClick={() => window.aistudio?.openSelectKey?.()}
-                className="text-[9px] text-brand-accent hover:underline flex items-center gap-1"
-              >
-                <Key size={10} /> Upgrade to HQ
-              </button>
-            )}
           </h3>
 
           {/* Material */}
@@ -312,7 +289,7 @@ export const DesignerPanel: React.FC<DesignerPanelProps> = ({
                     </div>
                   </div>
                   <select
-                    className="flex-1 bg-black/50 border border-white/10 rounded px-2 py-1 text-[10px] text-white"
+                    className="flex-1 bg-white border border-neutral-300 rounded-lg px-2 py-1 text-[11px] text-neutral-900 font-medium focus:outline-none focus:ring-1 focus:ring-neutral-900/20 shadow-xs cursor-pointer"
                     value={graphic.placement}
                     onChange={(e) => {
                       const newGraphics = [...selectedLayer.graphics];
@@ -320,11 +297,11 @@ export const DesignerPanel: React.FC<DesignerPanelProps> = ({
                       updateSelectedLayer({ graphics: newGraphics });
                     }}
                   >
-                    <option value="center">Center</option>
-                    <option value="left_chest">Left Chest</option>
-                    <option value="sleeve">Sleeve</option>
-                    <option value="back">Back</option>
-                    <option value="manual">Manual (x,y)</option>
+                    <option value="center" className="bg-white text-neutral-900">Center</option>
+                    <option value="left_chest" className="bg-white text-neutral-900">Left Chest</option>
+                    <option value="sleeve" className="bg-white text-neutral-900">Sleeve</option>
+                    <option value="back" className="bg-white text-neutral-900">Back</option>
+                    <option value="manual" className="bg-white text-neutral-900">Manual (x,y)</option>
                   </select>
                 </div>
                 <div className="flex flex-col gap-1 px-1">

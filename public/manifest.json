@@ -1,25 +1,8 @@
 {
-  "short_name": "VP-Ai",
-  "name": "VP-Ai - Virtual Photoshoot Studio",
-  "icons": [
-    {
-      "src": "/LogoVickyLive.png",
-      "type": "image/png",
-      "sizes": "192x192 512x512"
-    },
-    {
-      "src": "/assets/images/global/LogoVickyLive.png",
-      "type": "image/png",
-      "sizes": "192x192 512x512"
-    },
-    {
-      "src": "/apple-touch-icon.png",
-      "type": "image/png",
-      "sizes": "180x180"
-    }
-  ],
+  "short_name": "VirtuStudio",
+  "name": "VirtuStudio Enterprise - AI Fashion Studio",
   "start_url": "/",
-  "background_color": "#09090b",
-  "theme_color": "#00f2ff",
+  "background_color": "#ffffff",
+  "theme_color": "#0a0a0a",
   "display": "standalone"
 }

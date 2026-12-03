@@ -1,16 +1,21 @@
 {
-  "name": "react-example",
+  "name": "virtustudio-enterprise",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.1.0",
+  "description": "VirtuStudio Enterprise - Commercial B2B AI Fashion & Virtual Photoshoot Studio",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
+    "test:security": "tsx --test tests/security.test.ts",
     "bridge": "node Key/server.js"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7"
   },
   "dependencies": {
     "@google/genai": "^1.44.0",
@@ -23,8 +28,11 @@
     "@vitejs/plugin-react": "^5.0.4",
     "dotenv": "^17.2.3",
     "express": "^4.22.1",
+    "express-rate-limit": "^8.7.5",
     "file-saver": "^2.0.5",
     "firebase": "^12.10.0",
+    "firebase-admin": "^14.5.1",
+    "helmet": "^8.3.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.546.0",
     "matter-js": "^0.20.0",
@@ -32,8 +40,10 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-webcam": "^7.2.0",
+    "stripe": "^23.2.0",
     "three": "^0.183.2",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

@@ -17,7 +17,7 @@ const Button = ({ children, onClick, disabled, variant = 'primary', className = 
   const variants = {
     primary: 'ai-button-primary',
     secondary: 'ai-button-secondary',
-    ghost: 'hover:bg-white/5 text-white/70 hover:text-white'
+    ghost: 'hover:bg-neutral-100 text-neutral-600 hover:text-neutral-900'
   };
   
   return (
@@ -46,15 +46,15 @@ const CodeBlock = ({ code, language = 'powershell' }: { code: string, language?:
 
   return (
     <div className="relative group mt-2 mb-4">
-      <div className="absolute -top-3 left-4 px-2 py-0.5 bg-brand-accent/20 border border-brand-accent/30 rounded text-[10px] font-bold text-brand-accent uppercase tracking-widest z-10">
+      <div className="absolute -top-3 left-4 px-2.5 py-0.5 bg-neutral-900 text-white rounded text-[10px] font-mono font-bold uppercase tracking-widest z-10 shadow-xs">
         {language}
       </div>
-      <pre className="bg-black/40 border border-white/10 rounded-xl p-6 font-mono text-sm text-white/80 overflow-x-auto pt-8">
+      <pre className="bg-neutral-900 border border-neutral-700 rounded-xl p-6 font-mono text-xs text-neutral-100 overflow-x-auto pt-8">
         <code>{code}</code>
       </pre>
       <button 
         onClick={handleCopy}
-        className="absolute top-4 right-4 p-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all text-white/50 hover:text-white"
+        className="absolute top-4 right-4 p-2 bg-neutral-800 hover:bg-neutral-700 border border-neutral-600 rounded-lg transition-all text-neutral-300 hover:text-white"
       >
         {copied ? <CheckCircle2 size={16} className="text-emerald-400" /> : <Copy size={16} />}
       </button>
@@ -72,19 +72,19 @@ export const SetupGuide = ({ onBack }: SetupGuideProps) => {
     >
       <button 
         onClick={onBack}
-        className="flex items-center gap-2 text-white/40 hover:text-white transition-colors group"
+        className="flex items-center gap-2 text-neutral-500 hover:text-neutral-900 transition-colors group"
       >
         <ArrowLeft size={20} className="group-hover:-translate-x-1 transition-transform" />
         <span className="font-bold uppercase tracking-widest text-xs">Back to Dashboard</span>
       </button>
 
       <div className="space-y-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-widest">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-widest">
           <Cpu size={12} /> Local Hardware Acceleration
         </div>
-        <h2 className="text-6xl font-display font-bold text-multi-color">Gaming PC Setup</h2>
-        <p className="text-xl text-white/60 leading-relaxed max-w-2xl">
-          Run the AI models on your own hardware to bypass cloud quotas and use the platform for <span className="text-white font-bold">FREE</span>.
+        <h2 className="text-5xl font-display font-bold text-neutral-900 tracking-tight">Gaming PC Setup</h2>
+        <p className="text-lg text-neutral-600 leading-relaxed max-w-2xl">
+          Run the AI models on your own hardware to bypass cloud quotas and use the platform for <strong className="text-neutral-900 font-bold">FREE</strong>.
         </p>
       </div>
 
@@ -92,24 +92,24 @@ export const SetupGuide = ({ onBack }: SetupGuideProps) => {
         {/* Step 1 */}
         <div className="ai-card p-8 space-y-6">
           <div className="flex items-start gap-6">
-            <div className="w-12 h-12 bg-brand-accent/10 text-brand-accent rounded-2xl flex items-center justify-center shrink-0 border border-brand-accent/20">
+            <div className="w-12 h-12 bg-neutral-100 text-neutral-900 rounded-2xl flex items-center justify-center shrink-0 border border-neutral-200 font-mono font-bold shadow-xs">
               <span className="text-xl font-display font-bold">01</span>
             </div>
             <div className="space-y-4 flex-grow">
-              <h3 className="text-2xl font-bold flex items-center gap-3">
-                <Terminal size={24} className="text-brand-accent" />
+              <h3 className="text-2xl font-bold flex items-center gap-3 text-neutral-900">
+                <Terminal size={24} className="text-neutral-900" />
                 Install AI Models
               </h3>
-              <p className="text-white/60">
-                Install <a href="https://ollama.com" target="_blank" className="text-brand-accent hover:underline inline-flex items-center gap-1">Ollama <ExternalLink size={12} /></a> for vision/text tasks:
+              <p className="text-neutral-600 text-sm">
+                Install <a href="https://ollama.com" target="_blank" className="text-neutral-900 underline font-semibold inline-flex items-center gap-1">Ollama <ExternalLink size={12} /></a> for vision/text tasks:
               </p>
               <CodeBlock code="ollama pull llava" />
-              <p className="text-white/60 mt-4">
-                For <span className="text-white font-bold">Image Generation</span>, install <a href="https://github.com/AUTOMATIC1111/stable-diffusion-webui" target="_blank" className="text-brand-accent hover:underline inline-flex items-center gap-1">Stable Diffusion WebUI <ExternalLink size={12} /></a>. 
+              <p className="text-neutral-600 text-sm mt-4">
+                For <strong className="text-neutral-900 font-bold">Image Generation</strong>, install <a href="https://github.com/AUTOMATIC1111/stable-diffusion-webui" target="_blank" className="text-neutral-900 underline font-semibold inline-flex items-center gap-1">Stable Diffusion WebUI <ExternalLink size={12} /></a>. 
               </p>
-              <div className="p-4 bg-white/5 rounded-xl border border-white/10 flex items-start gap-3">
-                <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-white/50">Important: Run Stable Diffusion with the <code className="text-white">--api</code> flag enabled to allow the bridge to connect.</p>
+              <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 flex items-start gap-3">
+                <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-800">Important: Run Stable Diffusion with the <code className="bg-amber-100 px-1 py-0.5 rounded text-amber-900 font-mono">--api</code> flag enabled to allow the bridge to connect.</p>
               </div>
             </div>
           </div>
@@ -118,19 +118,19 @@ export const SetupGuide = ({ onBack }: SetupGuideProps) => {
         {/* Step 2 */}
         <div className="ai-card p-8 space-y-6">
           <div className="flex items-start gap-6">
-            <div className="w-12 h-12 bg-brand-secondary/10 text-brand-secondary rounded-2xl flex items-center justify-center shrink-0 border border-brand-secondary/20">
+            <div className="w-12 h-12 bg-neutral-100 text-neutral-900 rounded-2xl flex items-center justify-center shrink-0 border border-neutral-200 font-mono font-bold shadow-xs">
               <span className="text-xl font-display font-bold">02</span>
             </div>
             <div className="space-y-4 flex-grow">
-              <h3 className="text-2xl font-bold flex items-center gap-3">
-                <Settings size={24} className="text-brand-secondary" />
+              <h3 className="text-2xl font-bold flex items-center gap-3 text-neutral-900">
+                <Settings size={24} className="text-neutral-900" />
                 Start Local Proxy
               </h3>
-              <p className="text-white/60">
-                Navigate to the <code className="text-brand-secondary">Key</code> folder in your project and start the bridge server:
+              <p className="text-neutral-600 text-sm">
+                Navigate to the <code className="bg-neutral-100 text-neutral-800 px-1 py-0.5 rounded font-mono">Key</code> folder in your project and start the bridge server:
               </p>
-              <CodeBlock code="npm install\nnode server.js" />
-              <p className="text-sm text-white/40 italic">The server will start on port 3001.</p>
+              <CodeBlock code="npm install&#10;node server.js" />
+              <p className="text-xs text-neutral-500 italic font-mono">The server will start on port 3001.</p>
             </div>
           </div>
         </div>
@@ -138,20 +138,20 @@ export const SetupGuide = ({ onBack }: SetupGuideProps) => {
         {/* Step 3 */}
         <div className="ai-card p-8 space-y-6">
           <div className="flex items-start gap-6">
-            <div className="w-12 h-12 bg-brand-tertiary/10 text-brand-tertiary rounded-2xl flex items-center justify-center shrink-0 border border-brand-tertiary/20">
+            <div className="w-12 h-12 bg-neutral-100 text-neutral-900 rounded-2xl flex items-center justify-center shrink-0 border border-neutral-200 font-mono font-bold shadow-xs">
               <span className="text-xl font-display font-bold">03</span>
             </div>
             <div className="space-y-4 flex-grow">
-              <h3 className="text-2xl font-bold flex items-center gap-3">
-                <Globe size={24} className="text-brand-tertiary" />
+              <h3 className="text-2xl font-bold flex items-center gap-3 text-neutral-900">
+                <Globe size={24} className="text-neutral-900" />
                 Create Secure Tunnel
               </h3>
-              <p className="text-white/60">
-                Use <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/" target="_blank" className="text-brand-tertiary hover:underline inline-flex items-center gap-1">Cloudflare Tunnel <ExternalLink size={12} /></a> to connect your PC to the web app:
+              <p className="text-neutral-600 text-sm">
+                Use <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/" target="_blank" className="text-neutral-900 underline font-semibold inline-flex items-center gap-1">Cloudflare Tunnel <ExternalLink size={12} /></a> to connect your PC to the web app:
               </p>
               <CodeBlock code="cloudflared tunnel --url http://localhost:3001" />
-              <p className="text-white/60">
-                Copy the URL provided (e.g., <code className="text-brand-tertiary">https://xyz-abc.trycloudflare.com</code>).
+              <p className="text-neutral-600 text-sm">
+                Copy the URL provided (e.g., <code className="bg-neutral-100 text-neutral-800 px-1 py-0.5 rounded font-mono">https://xyz-abc.trycloudflare.com</code>).
               </p>
             </div>
           </div>
@@ -160,28 +160,28 @@ export const SetupGuide = ({ onBack }: SetupGuideProps) => {
         {/* Step 4 */}
         <div className="ai-card p-8 space-y-6">
           <div className="flex items-start gap-6">
-            <div className="w-12 h-12 bg-emerald-500/10 text-emerald-400 rounded-2xl flex items-center justify-center shrink-0 border border-emerald-500/20">
+            <div className="w-12 h-12 bg-emerald-50 text-emerald-700 rounded-2xl flex items-center justify-center shrink-0 border border-emerald-200 font-mono font-bold shadow-xs">
               <span className="text-xl font-display font-bold">04</span>
             </div>
             <div className="space-y-4 flex-grow">
-              <h3 className="text-2xl font-bold flex items-center gap-3">
-                <CheckCircle2 size={24} className="text-emerald-400" />
+              <h3 className="text-2xl font-bold flex items-center gap-3 text-neutral-900">
+                <CheckCircle2 size={24} className="text-emerald-600" />
                 Final Configuration
               </h3>
-              <p className="text-white/60">
-                Open the <span className="text-brand-accent font-bold">API Settings</span> modal in the header and enter your Cloudflare URL and Proxy Key:
+              <p className="text-neutral-600 text-sm">
+                Open the <strong className="text-neutral-900 font-bold">API Settings</strong> modal in the header and enter your Cloudflare URL and Proxy Key:
               </p>
               <div className="space-y-3">
-                <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10">
-                  <span className="text-sm font-mono text-white/50">Proxy URL</span>
-                  <span className="text-sm font-bold text-brand-accent font-mono text-xs">https://refinance-hunt-kit-lucas.trycloudflare.com</span>
+                <div className="flex items-center justify-between p-4 bg-neutral-50 rounded-xl border border-neutral-200">
+                  <span className="text-xs font-mono text-neutral-500 uppercase tracking-wider">Proxy URL</span>
+                  <span className="text-xs font-bold text-neutral-900 font-mono">https://refinance-hunt-kit-lucas.trycloudflare.com</span>
                 </div>
-                <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10">
-                  <span className="text-sm font-mono text-white/50">Proxy Key</span>
-                  <span className="text-sm font-bold text-brand-accent">Your Secret Key</span>
+                <div className="flex items-center justify-between p-4 bg-neutral-50 rounded-xl border border-neutral-200">
+                  <span className="text-xs font-mono text-neutral-500 uppercase tracking-wider">Proxy Key</span>
+                  <span className="text-xs font-bold text-neutral-900 font-mono">Your Secret Key</span>
                 </div>
               </div>
-              <p className="text-xs text-white/40 italic">
+              <p className="text-xs text-neutral-500 italic">
                 Note: You can also set these via environment variables (VITE_LOCAL_PROXY_URL and VITE_LOCAL_PROXY_KEY).
               </p>
             </div>
@@ -189,12 +189,12 @@ export const SetupGuide = ({ onBack }: SetupGuideProps) => {
         </div>
       </div>
 
-      <div className="p-8 bg-brand-accent/5 border border-brand-accent/20 rounded-3xl space-y-4">
-        <h4 className="text-xl font-bold flex items-center gap-2">
-          <Sparkles size={20} className="text-brand-accent" />
+      <div className="p-8 bg-neutral-50 border border-neutral-200 rounded-3xl space-y-4">
+        <h4 className="text-xl font-bold flex items-center gap-2 text-neutral-900">
+          <Sparkles size={20} className="text-neutral-900" />
           Ready to Go!
-        </h4 >
-        <p className="text-white/60 leading-relaxed">
+        </h4>
+        <p className="text-neutral-600 leading-relaxed text-sm">
           Once configured, refresh the app. You'll see the 🎮 Gaming PC badge in the header, and all generations will happen on your own hardware for free.
         </p>
         <Button onClick={onBack} className="mt-4">Return to Dashboard</Button>

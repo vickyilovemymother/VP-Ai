@@ -1,32 +1,126 @@
+import { getAuthToken } from "./authService";
 import { Garment } from "../types";
 
-let currentMode = localStorage.getItem('VPAI_GEN_MODE') || import.meta.env.VITE_MODE || 'gemini';
+function isLocalRuntimeHost(): boolean {
+  if (typeof window === 'undefined') return true;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+const defaultMode =
+  import.meta.env.VITE_MODE ||
+  (isLocalRuntimeHost() ? 'local' : 'gemini');
+
+let currentMode = localStorage.getItem('VPAI_GEN_MODE') || defaultMode;
 
 export function setGenerationMode(mode: 'gemini' | 'local') {
   currentMode = mode;
   localStorage.setItem('VPAI_GEN_MODE', mode);
 }
 
-export function getGenerationMode() {
-  return currentMode;
+export function getGenerationMode(): 'gemini' | 'local' {
+  // In public SaaS production (non-localhost), default to Cloud API unless user explicitly has local proxy
+  if (!isLocalRuntimeHost() && !localStorage.getItem('VPAI_GEN_MODE')) {
+    return 'gemini';
+  }
+  return (currentMode as 'gemini' | 'local') || defaultMode as 'gemini' | 'local';
 }
 
 export const getLocalProxyUrl = () => {
-  return localStorage.getItem('VPAI_LOCAL_PROXY_URL') || 
-    import.meta.env.VITE_LOCAL_PROXY_URL || 
-    'https://refinance-hunt-kit-lucas.trycloudflare.com';
+  return localStorage.getItem('VPAI_LOCAL_PROXY_URL') ||
+    import.meta.env.VITE_LOCAL_PROXY_URL ||
+    'http://localhost:3000';
 };
 
-const LOCAL_PROXY_URL = localStorage.getItem('VPAI_LOCAL_PROXY_URL') || import.meta.env.VITE_LOCAL_PROXY_URL || 'https://refinance-hunt-kit-lucas.trycloudflare.com';
-const LOCAL_PROXY_KEY = localStorage.getItem('VPAI_LOCAL_PROXY_KEY') || import.meta.env.VITE_LOCAL_PROXY_KEY;
+async function buildAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { ...extra };
+  const token = await getAuthToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+export async function fetchStudioHistory(): Promise<any[]> {
+  try {
+    const headers = await buildAuthHeaders();
+    const res = await fetch('/api/storage/history', { headers });
+    if (!res.ok) return [];
+    return await res.json();
+  } catch (err) {
+    console.error('Failed to fetch studio history:', err);
+    return [];
+  }
+}
+
+export async function deleteStudioHistoryItem(id: string): Promise<boolean> {
+  try {
+    const headers = await buildAuthHeaders();
+    const res = await fetch(`/api/storage/item/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers,
+    });
+    return res.ok;
+  } catch (err) {
+    console.error('Failed to delete studio item:', err);
+    return false;
+  }
+}
+
+export async function clearProjectMediaApi(projectId?: string, type?: string): Promise<{ success: boolean; deletedCount: number }> {
+  try {
+    const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch('/api/storage/clear-project', {
+      method: 'DELETE',
+      headers,
+      body: JSON.stringify({ projectId, type }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.error('Failed to clear project media:', err);
+    return { success: false, deletedCount: 0 };
+  }
+}
+
+export async function fetchComfyGpuStats(): Promise<{
+  connected: boolean;
+  gpuName: string;
+  vramTotalGB: number;
+  vramFreeGB: number;
+  vramUsedGB: number;
+  vramPercent: number;
+  systemRamTotalGB: number;
+  systemRamFreeGB: number;
+  comfyVersion: string;
+  queueRemaining: number;
+  models: string[];
+}> {
+  try {
+    const headers = await buildAuthHeaders();
+    const res = await fetch('/api/comfy/stats', { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch {
+    return {
+      connected: false,
+      gpuName: 'Studio Inference Runtime',
+      vramTotalGB: 0,
+      vramFreeGB: 0,
+      vramUsedGB: 0,
+      vramPercent: 0,
+      systemRamTotalGB: 0,
+      systemRamFreeGB: 0,
+      comfyVersion: 'Standby',
+      queueRemaining: 0,
+      models: [],
+    };
+  }
+}
 
 export async function callLocalProxy(prompt: string, image?: string, task: 'text' | 'image' | 'pose' = 'text') {
   const activeProxyUrl = getLocalProxyUrl();
-  if (!activeProxyUrl) {
-    throw new Error("Local Proxy URL not configured. Open API Settings in the header to set your Cloudflare Tunnel URL.");
-  }
-  
-  let baseUrl = activeProxyUrl.trim();
+  let baseUrl = activeProxyUrl ? activeProxyUrl.trim() : 'http://localhost:3000';
   if (baseUrl.endsWith('/')) {
     baseUrl = baseUrl.slice(0, -1);
   }
@@ -34,67 +128,44 @@ export async function callLocalProxy(prompt: string, image?: string, task: 'text
     baseUrl = `https://${baseUrl}`;
   }
 
-  try {
-    const response = await fetch(`${baseUrl}/api/generate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': LOCAL_PROXY_KEY || ''
-      },
-      body: JSON.stringify({ prompt, image, task })
-    });
-    
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({ error: `HTTP ${response.status}: ${response.statusText}` }));
-      throw new Error(err.error || 'Local Proxy Error');
-    }
-    
-    return await response.json();
-  } catch (error: any) {
-    if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
-      throw new Error(`Connection Failed: Could not reach your local proxy at ${baseUrl}. \n\nPossible causes:\n1. Your local server is not running.\n2. Your Cloudflare tunnel is down.\n3. The URL in API Settings is incorrect.\n4. Your browser is blocking the request (Mixed Content).`);
-    }
-    throw error;
+  const proxyKey = sessionStorage.getItem('VPAI_LOCAL_PROXY_KEY') || '';
+
+  const response = await fetch(`${baseUrl}/api/generate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(proxyKey ? { 'x-api-key': proxyKey } : {}),
+    },
+    body: JSON.stringify({ prompt, image, task }),
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
+    throw new Error(err.error || 'Local inference request failed');
   }
+
+  return await response.json();
 }
 
-export async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3, initialDelay = 2000): Promise<T> {
+export async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2, initialDelay = 1500): Promise<T> {
   let lastError: any;
   for (let i = 0; i < maxRetries; i++) {
     try {
       return await fn();
     } catch (error: any) {
       lastError = error;
-      const errorStr = JSON.stringify(error?.message || error);
-      const isQuotaError = error.message?.includes('429') || 
-                          error.message?.includes('RESOURCE_EXHAUSTED') ||
-                          errorStr.includes('429') ||
-                          errorStr.includes('RESOURCE_EXHAUSTED') ||
-                          error.status === 429;
-      
-      const isTransientError = error.message?.includes('500') || 
-                              errorStr.includes('500') ||
-                              error.message?.includes('Rpc failed') ||
-                              errorStr.includes('Rpc failed') ||
-                              error.message?.includes('xhr error') ||
-                              errorStr.includes('xhr error');
+      const msg = String(error?.message || error);
+      // Never retry auth or quota rejection errors
+      if (msg.includes('Authentication required') || msg.includes('401') || msg.includes('403') || msg.includes('quota')) {
+        throw error;
+      }
 
-      if ((isQuotaError || isTransientError) && i < maxRetries - 1) {
+      const isTransient = msg.includes('500') || msg.includes('502') || msg.includes('503');
+      if (isTransient && i < maxRetries - 1) {
         const delay = initialDelay * Math.pow(2, i);
-        const reason = isQuotaError ? "Quota exceeded" : "Transient server error";
-        console.warn(`AI Service: ${reason}. Retrying in ${delay}ms... (Attempt ${i + 1}/${maxRetries})`);
-        await new Promise(resolve => setTimeout(resolve, delay));
+        await new Promise((resolve) => setTimeout(resolve, delay));
         continue;
       }
-      
-      if (isQuotaError) {
-        throw new Error("API Quota Exceeded: You've reached the limit for the shared API key. To continue generating high-quality images without limits, please select your own API key in the top bar.");
-      }
-
-      if (isTransientError) {
-        throw new Error("Server Error: The AI service is currently experiencing high load or a temporary connection issue. Please try again in a few moments.");
-      }
-      
       throw error;
     }
   }
@@ -102,15 +173,7 @@ export async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3, initial
 }
 
 export async function postToGeminiApi<T>(endpoint: string, body: any): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-
-  const selectedKey = (window as any).aistudio?.hasSelectedApiKey ? (process.env.API_KEY || '') : '';
-  if (selectedKey) {
-    headers['x-gemini-api-key'] = selectedKey;
-  }
-
+  const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
   const response = await fetch(`/api/gemini/${endpoint}`, {
     method: 'POST',
     headers,
@@ -140,41 +203,120 @@ export async function generateModelImage(params: {
   cameraAngle: string;
   background: string;
   customPrompt?: string;
+  footType?: string;
+  footwearType?: string;
+  customSize?: boolean;
+  width?: number;
+  height?: number;
+  enableUpscale?: boolean;
+  scaleMultiplier?: number;
+  projectId?: string;
 }) {
-  const basePrompt = `Ultra realistic fashion photography, ${params.gender || 'Female'}, ${params.age || '25'} years old, ${params.ethnicity || 'Caucasian'}, ${params.skinColor || 'Fair'} skin, ${params.bodyType || 'Slim'} body, ${params.hairStyle || 'Long wavy'} hair, ${params.faceDetails || 'Symmetrical'} face, ${params.faceExpression || 'Neutral'} expression, wearing ${params.clothing || 'Casual streetwear'}, ${params.lighting || 'Studio softbox'} lighting, ${params.mood || 'Confident'} mood, ${params.cameraAngle || 'Full body shot'}, ${params.background || 'Studio white background'}, natural skin texture, masterpiece, award-winning photography, extremely detailed, sharp focus, 8k resolution.`;
-  
-  const finalPrompt = params.customPrompt ? `${basePrompt} ${params.customPrompt}` : basePrompt;
-  const mode = currentMode;
+  const mode = getGenerationMode();
 
-  if (mode === 'local') {
+  if (mode === 'local' && isLocalRuntimeHost()) {
     return withRetry(async () => {
-      const result = await callLocalProxy(finalPrompt, undefined, 'image');
-      if (result.image) return result.image;
-      if (result.text) {
-        throw new Error("Local AI (Ollama) returned text instead of an image. For image generation, Stable Diffusion is required on your PC (port 7860).");
+      const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+      const comfyRes = await fetch('/api/comfy/generate-model', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(params),
+      });
+
+      if (comfyRes.ok) {
+        const data = await comfyRes.json();
+        if (data.url) return data.url;
+        if (data.image) return data.image;
+      } else if (comfyRes.status === 401 || comfyRes.status === 403 || comfyRes.status === 429) {
+        const err = await comfyRes.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${comfyRes.status}`);
       }
-      throw new Error("Local Proxy returned no data. Ensure your local server and Stable Diffusion are running.");
+
+      const data = await postToGeminiApi<{ image: string }>('generate-model', params);
+      if (!data.image) throw new Error('No image data returned from API');
+      return data.image;
     });
   }
 
   return withRetry(async () => {
     const data = await postToGeminiApi<{ image: string }>('generate-model', params);
     if (!data.image) {
-      throw new Error("No image data returned from API");
+      throw new Error('No image data returned from API');
     }
     return data.image;
   });
 }
 
-export async function generatePose(baseImageBase64: string, poseDescription: string, background: string, gender: string = 'Female', category: string = 'Full Body') {
-  const mode = currentMode;
- 
-  if (mode === 'local') {
+export async function upscaleImageApi(params: {
+  imageSrc: string;
+  scaleMultiplier?: number;
+  seed?: number;
+  colorCorrectionMethod?: string;
+  projectId?: string;
+}): Promise<{ url: string; image?: string; id?: string; scaleMultiplier?: number }> {
+  const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+  const res = await fetch('/api/comfy/upscale', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Upscale failed');
+  }
+  return await res.json();
+}
+
+export async function generatePose(
+  baseImageBase64: string,
+  poseDescription: string,
+  background: string,
+  gender: string = 'Female',
+  category: string = 'Full Body',
+  modelDetails?: any,
+  customPrompt?: string,
+  scaleMultiplier?: number,
+  enableUpscale: boolean = false
+) {
+  const mode = getGenerationMode();
+
+  if (mode === 'local' && isLocalRuntimeHost()) {
     return withRetry(async () => {
-      const prompt = `Pose: ${poseDescription}, Gender: ${gender}, Background: ${background}`;
-      const result = await callLocalProxy(prompt, baseImageBase64, 'pose');
-      if (result.image) return result.image;
-      throw new Error("Local AI (Ollama) cannot generate images yet. For pose generation, Stable Diffusion is required on your PC (port 7860).");
+      const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+      const comfyRes = await fetch('/api/comfy/generate-pose', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          baseImageBase64,
+          poseDescription,
+          background,
+          gender,
+          category,
+          modelDetails,
+          customPrompt,
+          scaleMultiplier,
+          enableUpscale,
+        }),
+      });
+
+      if (comfyRes.ok) {
+        const data = await comfyRes.json();
+        if (data.url) return data.url;
+        if (data.image) return data.image;
+      } else if (comfyRes.status === 401 || comfyRes.status === 403 || comfyRes.status === 429) {
+        const err = await comfyRes.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${comfyRes.status}`);
+      }
+
+      const data = await postToGeminiApi<{ image: string }>('generate-pose', {
+        baseImageBase64,
+        poseDescription,
+        background,
+        gender,
+        category,
+        customPrompt,
+      });
+      return data.image;
     });
   }
 
@@ -185,25 +327,16 @@ export async function generatePose(baseImageBase64: string, poseDescription: str
       background,
       gender,
       category,
+      customPrompt,
     });
     if (!data.image) {
-      throw new Error("No image data returned from API");
+      throw new Error('No image data returned from API');
     }
     return data.image;
   });
 }
 
 export async function enhanceImage(imageBase64: string, resolution: 'hq' | '4k', compress: boolean = true): Promise<string> {
-  const mode = currentMode;
-  if (mode === 'local') {
-    return withRetry(async () => {
-      const prompt = `Enhance image to ${resolution}`;
-      const result = await callLocalProxy(prompt, imageBase64, 'image');
-      if (result.image) return result.image;
-      throw new Error("Local AI cannot enhance images yet. For image enhancement, Stable Diffusion is required on your PC (port 7860).");
-    });
-  }
-
   return withRetry(async () => {
     const data = await postToGeminiApi<{ image: string }>('enhance-image', {
       imageBase64,
@@ -211,35 +344,20 @@ export async function enhanceImage(imageBase64: string, resolution: 'hq' | '4k',
       compress,
     });
     if (!data.image) {
-      throw new Error("No image data returned from API");
+      throw new Error('No image data returned from API');
     }
     return data.image;
   });
 }
 
-export async function generateDesignerPhotoshoot(
-  modelImageBase64: string,
-  layers: any[]
-) {
-  const mode = currentMode;
-  if (mode === 'local') {
-    return withRetry(async () => {
-      const result = await callLocalProxy("Designer photoshoot modifications", modelImageBase64, 'image');
-      if (result.image) return result.image;
-      throw new Error("Local AI cannot generate images yet. For designer photoshoot generation, Stable Diffusion is required on your PC (port 7860).");
-    });
-  }
-
-  const requestedModel = (window as any).aistudio?.hasSelectedApiKey ? "gemini-3.1-flash-image-preview" : "gemini-2.5-flash-image";
-
+export async function generateDesignerPhotoshoot(modelImageBase64: string, layers: any[]) {
   return withRetry(async () => {
     const data = await postToGeminiApi<{ image: string }>('designer-photoshoot', {
       modelImageBase64,
       layers,
-      requestedModel,
     });
     if (!data.image) {
-      throw new Error("No image data returned from API");
+      throw new Error('No image data returned from API');
     }
     return data.image;
   });
@@ -261,19 +379,41 @@ export async function getOutfitRecommendations(selectedGarments: Garment[], allG
 export async function processTryOnJob(
   userImageBase64: string,
   garments: any[],
-  prompt: string = "High-end fashion editorial, studio lighting."
+  prompt: string = 'High-end fashion editorial, studio lighting.'
 ) {
-  const requestedModel = (window as any).aistudio?.hasSelectedApiKey ? "gemini-3.1-flash-image-preview" : "gemini-2.5-flash-image";
+  const mode = getGenerationMode();
+
+  if (mode === 'local' && isLocalRuntimeHost() && garments.length > 0 && garments[0].image_url) {
+    try {
+      const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+      const comfyRes = await fetch('/api/comfy/generate-photoshoot', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          modelImageBase64: userImageBase64,
+          garmentImageBase64: garments[0].image_url,
+          prompt,
+        }),
+      });
+
+      if (comfyRes.ok) {
+        const data = await comfyRes.json();
+        if (data.url) return data.url;
+        if (data.image) return data.image;
+      }
+    } catch (e) {
+      console.warn('Local render unavailable, routing through Cloud API:', e);
+    }
+  }
 
   return withRetry(async () => {
     const data = await postToGeminiApi<{ image: string }>('process-tryon', {
       userImageBase64,
       garments,
       prompt,
-      requestedModel,
     });
     if (!data.image) {
-      throw new Error("AI Pipeline failed to generate result");
+      throw new Error('AI Pipeline failed to generate result');
     }
     return data.image;
   });
@@ -284,18 +424,57 @@ export async function generatePhotoshoot(
   topWearImageBase64: string | null,
   bottomWearImageBase64: string | null,
   dressImageBase64: string | null,
-  prompt: string
+  prompt: string,
+  modelDetails?: any,
+  jacketImageBase64?: string | null,
+  shoesImageBase64?: string | null,
+  accessoriesImageBase64?: string | null,
+  negativePrompt?: string,
+  width?: number,
+  height?: number,
+  bagImageBase64?: string | null,
+  customSize?: boolean,
+  scaleMultiplier?: number,
+  enableUpscale: boolean = false
 ) {
-  const mode = currentMode;
-  if (mode === 'local') {
-    return withRetry(async () => {
-      const result = await callLocalProxy(prompt || "Photoshoot generation", modelImageBase64, 'image');
-      if (result.image) return result.image;
-      throw new Error("Local AI cannot generate images yet. For photoshoot generation, Stable Diffusion is required on your PC (port 7860).");
-    });
-  }
+  const mode = getGenerationMode();
+  const garmentToUse = topWearImageBase64 || dressImageBase64 || bottomWearImageBase64 || jacketImageBase64 || bagImageBase64;
 
-  const requestedModel = (window as any).aistudio?.hasSelectedApiKey ? "gemini-3.1-flash-image-preview" : "gemini-2.5-flash-image";
+  if (mode === 'local' && isLocalRuntimeHost()) {
+    const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+    const comfyRes = await fetch('/api/comfy/generate-photoshoot', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        modelImageBase64,
+        topWearImageBase64,
+        bottomWearImageBase64,
+        dressImageBase64,
+        jacketImageBase64,
+        shoesImageBase64,
+        accessoriesImageBase64,
+        bagImageBase64,
+        garmentImageBase64: garmentToUse,
+        prompt: prompt || (garmentToUse ? 'Vogue editorial photoshoot, realistic drape and fold' : 'High-fashion editorial photoshoot, studio lighting'),
+        modelDetails,
+        negativePrompt,
+        width,
+        height,
+        customSize: !!customSize,
+        scaleMultiplier,
+        enableUpscale,
+      }),
+    });
+
+    if (comfyRes.ok) {
+      const data = await comfyRes.json();
+      if (data.url) return data.url;
+      if (data.image) return data.image;
+    } else if (comfyRes.status === 401 || comfyRes.status === 403 || comfyRes.status === 429) {
+      const err = await comfyRes.json().catch(() => ({}));
+      throw new Error(err.error || `HTTP ${comfyRes.status}`);
+    }
+  }
 
   return withRetry(async () => {
     const data = await postToGeminiApi<{ image: string }>('generate-photoshoot', {
@@ -304,10 +483,9 @@ export async function generatePhotoshoot(
       bottomWearImageBase64,
       dressImageBase64,
       prompt,
-      requestedModel,
     });
     if (!data.image) {
-      throw new Error("No image data returned from API");
+      throw new Error('No image data returned from API');
     }
     return data.image;
   });
