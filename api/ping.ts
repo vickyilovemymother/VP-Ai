@@ -6,11 +6,13 @@ import Stripe from 'stripe';
 import { z } from 'zod';
 import { GoogleGenAI, Type } from '@google/genai';
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 
 export default function handler(_req: any, res: any) {
   return res.status(200).json({
     ok: true,
     node: process.version,
+    hasAuth: typeof getAuth,
     hasRouter: typeof Router,
     hasIpKeyGen: typeof ipKeyGenerator,
     hasCrypto: typeof crypto.randomUUID,
