@@ -6,7 +6,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/((?!ping$).*)",
+      "source": "/api/(.*)",
       "destination": "/api/gateway"
     },
     {
