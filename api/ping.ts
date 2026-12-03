@@ -6,9 +6,6 @@ import Stripe from 'stripe';
 import { z } from 'zod';
 import { GoogleGenAI, Type } from '@google/genai';
 import { initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { getAppCheck } from 'firebase-admin/app-check';
 
 export default function handler(_req: any, res: any) {
   return res.status(200).json({
@@ -16,10 +13,6 @@ export default function handler(_req: any, res: any) {
     node: process.version,
     hasRouter: typeof Router,
     hasIpKeyGen: typeof ipKeyGenerator,
-    hasAuth: typeof getAuth,
-    hasDb: typeof getFirestore,
-    hasFieldVal: typeof FieldValue,
-    hasAppCheck: typeof getAppCheck,
     hasCrypto: typeof crypto.randomUUID,
     hasGenType: typeof Type,
     expressType: typeof express,
