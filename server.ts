@@ -3,8 +3,8 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import fs from "fs";
 import { spawnSync } from "child_process";
-import { createCloudApp } from "./server/cloudApp.js";
-import { BACKEND_BRANDING } from "./server/branding.js";
+import { createCloudApp } from "./api/_lib/cloudApp.js";
+import { BACKEND_BRANDING } from "./api/_lib/branding.js";
 import {
   AuthedRequest,
   aiGenerationRateLimiter,
@@ -15,7 +15,7 @@ import {
   sanitizeOutputFilename,
   sanitizeUserText,
   sendSafeError,
-} from "./server/security.js";
+} from "./api/_lib/security.js";
 import {
   getGpuStats,
   ensureComfyUiRunning,

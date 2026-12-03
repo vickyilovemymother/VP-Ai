@@ -434,6 +434,7 @@ export const globalApiRateLimiter = rateLimit({
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { trustProxy: false, xForwardedForHeader: false },
   keyGenerator: (req: AuthedRequest) => req.authUser?.uid || ipKeyGenerator(req.ip || '127.0.0.1'),
   message: { error: 'Too many requests. Please slow down and try again shortly.' },
 });
@@ -443,6 +444,7 @@ export const aiGenerationRateLimiter = rateLimit({
   max: 15,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { trustProxy: false, xForwardedForHeader: false },
   keyGenerator: (req: AuthedRequest) => req.authUser?.uid || ipKeyGenerator(req.ip || '127.0.0.1'),
   message: { error: 'AI generation rate limit exceeded. Please wait a minute before retrying.' },
 });

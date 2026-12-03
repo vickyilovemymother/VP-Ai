@@ -9,8 +9,8 @@ import {
   sanitizeUserText,
   validateBase64Image,
   getAllowedOrigins,
-} from '../server/security';
-import { createCloudApp } from '../server/cloudApp';
+} from '../api/_lib/security.js';
+import { createCloudApp } from '../api/_lib/cloudApp.js';
 
 function requestJson(
   server: http.Server,
