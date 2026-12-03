@@ -2,7 +2,6 @@ node_modules/
 Key/node_modules/
 build/
 dist/
-api/_server.cjs
 coverage/
 data/
 logs/

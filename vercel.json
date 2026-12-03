@@ -2,13 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "framework": "vite",
-  "buildCommand": "vite build && npx esbuild api/_lib/cloudApp.ts --bundle --platform=node --format=cjs --packages=external --outfile=api/_server.cjs",
+  "buildCommand": "vite build",
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "maxDuration": 60,
-      "memory": 1024,
-      "includeFiles": "api/_server.cjs"
+      "maxDuration": 30,
+      "includeFiles": "api/_lib/**"
     }
   },
   "rewrites": [
