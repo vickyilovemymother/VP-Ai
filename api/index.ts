@@ -1,10 +1,11 @@
+import { createCloudApp } from './_lib/cloudApp.js';
+
 let cachedApp: any = null;
 
 // Vercel Serverless Function entrypoint handling all /api/* routes
-export default async function handler(req: any, res: any) {
+export default function handler(req: any, res: any) {
   try {
     if (!cachedApp) {
-      const { createCloudApp } = await import('./_lib/cloudApp.js');
       cachedApp = createCloudApp({ includeCloudFallbacks: true });
     }
     return cachedApp(req, res);
