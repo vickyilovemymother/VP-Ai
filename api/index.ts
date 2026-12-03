@@ -1,13 +1,15 @@
-import { createRequire } from 'module';
-
 let cachedApp: any = null;
 
 // Vercel Serverless Function entrypoint handling all /api/* routes
-export default function handler(req: any, res: any) {
+export default async function handler(req: any, res: any) {
   try {
     if (!cachedApp) {
-      const require = createRequire(import.meta.url);
-      const { createCloudApp } = require('./_server.cjs');
+      // @ts-ignore - generated during buildCommand before Vercel packages functions
+      const mod: any = await import('./_server.cjs');
+      const createCloudApp = mod.createCloudApp || mod.default?.createCloudApp;
+      if (typeof createCloudApp !== 'function') {
+        throw new Error('createCloudApp export not found in _server.cjs');
+      }
       cachedApp = createCloudApp({ includeCloudFallbacks: true });
     }
     return cachedApp(req, res);
