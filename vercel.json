@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/((?!ping$).*)",
-      "destination": "/api/index"
+      "destination": "/api/gateway"
     },
     {
       "source": "/((?!api/).*)",
