@@ -10,14 +10,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAppCheck } from 'firebase-admin/app-check';
 
-export default async function handler(_req: any, res: any) {
-  let cloudStatus = 'pending';
-  try {
-    const m = await import('./_cloud.mjs');
-    cloudStatus = `ok:${typeof m.createCloudApp}`;
-  } catch (err: any) {
-    cloudStatus = `${err?.code || err?.name || 'ERR'}:${String(err?.message || '').slice(0, 120)}`;
-  }
+export default function handler(_req: any, res: any) {
   return res.status(200).json({
     ok: true,
     node: process.version,
@@ -36,6 +29,5 @@ export default async function handler(_req: any, res: any) {
     zodType: typeof z,
     genaiType: typeof GoogleGenAI,
     fbType: typeof initializeApp,
-    cloudStatus,
   });
 }
