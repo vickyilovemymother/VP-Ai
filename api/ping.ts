@@ -1,24 +1,21 @@
-export default async function handler(_req: any, res: any) {
-  const mods = [
-    'express',
-    'helmet',
-    'express-rate-limit',
-    'stripe',
-    'zod',
-    '@google/genai',
-    'firebase-admin/app',
-    './_lib/branding.js',
-    './_lib/security.js',
-    './_lib/cloudApp.js',
-  ];
-  const results: Record<string, string> = {};
-  for (const name of mods) {
-    try {
-      await import(name);
-      results[name] = 'ok';
-    } catch (err: any) {
-      results[name] = `${err?.code || err?.name || 'ERR'}:${String(err?.message || '').slice(0, 80)}`;
-    }
-  }
-  return res.status(200).json({ ok: true, node: process.version, results });
+import express from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import Stripe from 'stripe';
+import { z } from 'zod';
+import { GoogleGenAI } from '@google/genai';
+import { initializeApp } from 'firebase-admin/app';
+
+export default function handler(_req: any, res: any) {
+  return res.status(200).json({
+    ok: true,
+    node: process.version,
+    express: typeof express,
+    helmet: typeof helmet,
+    rateLimit: typeof rateLimit,
+    stripe: typeof Stripe,
+    zod: typeof z,
+    genai: typeof GoogleGenAI,
+    fbAdmin: typeof initializeApp,
+  });
 }
