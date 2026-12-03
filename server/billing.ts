@@ -9,7 +9,7 @@ import {
   requireAuth,
   sendSafeError,
   writeAuditLog,
-} from './security';
+} from './security.js';
 
 let stripeInstance: Stripe | null = null;
 

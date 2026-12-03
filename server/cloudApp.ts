@@ -1,14 +1,14 @@
 import express from 'express';
 import helmet from 'helmet';
-import { geminiRouter } from './gemini';
-import { billingRouter, handleStripeWebhook, stripeRawBodyMiddleware } from './billing';
-import { adminRouter, authBootstrapRouter } from './admin';
-import { BACKEND_BRANDING } from './branding';
+import { geminiRouter } from './gemini.js';
+import { billingRouter, handleStripeWebhook, stripeRawBodyMiddleware } from './billing.js';
+import { adminRouter, authBootstrapRouter } from './admin.js';
+import { BACKEND_BRANDING } from './branding.js';
 import {
   attachRequestId,
   globalApiRateLimiter,
   strictCorsMiddleware,
-} from './security';
+} from './security.js';
 
 export function createCloudApp(options: { includeCloudFallbacks?: boolean } = {}) {
   const app = express();

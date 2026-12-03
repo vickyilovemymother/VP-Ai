@@ -3,8 +3,8 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import fs from "fs";
 import { spawnSync } from "child_process";
-import { createCloudApp } from "./server/cloudApp";
-import { BACKEND_BRANDING } from "./server/branding";
+import { createCloudApp } from "./server/cloudApp.js";
+import { BACKEND_BRANDING } from "./server/branding.js";
 import {
   AuthedRequest,
   aiGenerationRateLimiter,
@@ -15,7 +15,7 @@ import {
   sanitizeOutputFilename,
   sanitizeUserText,
   sendSafeError,
-} from "./server/security";
+} from "./server/security.js";
 import {
   getGpuStats,
   ensureComfyUiRunning,
@@ -30,7 +30,7 @@ import {
   getStudioHistory,
   deleteStudioMedia,
   clearProjectMedia,
-} from "./server/comfyService";
+} from "./server/comfyService.js";
 
 const COMFY_OUTPUT_DIR = "C:\\Users\\VP_Server\\AppData\\Local\\Comfy-Desktop\\ComfyUI-Shared\\output";
 const STUDIO_STORAGE_DIR = path.join(process.cwd(), "data", "storage");

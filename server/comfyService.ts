@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn, spawnSync, execSync } from 'child_process';
-import { BACKEND_BRANDING } from './branding';
-import { resolveSafeSubpath, sanitizeOutputFilename } from './security';
+import { BACKEND_BRANDING } from './branding.js';
+import { resolveSafeSubpath, sanitizeOutputFilename } from './security.js';
 
 const COMFY_URL = process.env.COMFYUI_URL || 'http://127.0.0.1:8188';
 const COMFY_INPUT_DIR = 'C:\\Users\\VP_Server\\AppData\\Local\\Comfy-Desktop\\ComfyUI-Shared\\input';

@@ -10,7 +10,7 @@ import {
   sanitizeUserText,
   sendSafeError,
   validateBase64Image,
-} from "./security";
+} from "./security.js";
 
 let defaultAi: GoogleGenAI | null = null;
 

@@ -10,7 +10,7 @@ import {
   requireAuth,
   sendSafeError,
   writeAuditLog,
-} from './security';
+} from './security.js';
 
 const PRIMARY_SUPER_ADMIN_EMAIL = 'vicky.vignesh1020@gmail.com';
 
